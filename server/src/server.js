@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { installLegacyCompat } = require('./legacy-compat');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -25,6 +26,7 @@ if (SECRET.length < 32) {
 app.disable('x-powered-by');
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json({ limit: '256kb' }));
+app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
@@ -248,6 +250,8 @@ app.post('/api/races/:id/finish', auth, async (req, res) => {
   await persist();
   res.json({ ok: true, race });
 });
+
+installLegacyCompat({ app, auth, store, persist, crypto });
 
 app.use((err, _req, res, _next) => {
   console.error('API error:', err.message);
