@@ -103,7 +103,7 @@ Configuration: set `GAME_CALLBACK_URI=minionrush://auth` (or the exact registere
 
 ## Owned-server service directory (added)
 
-The backend now exposes `GET /api/game/config`. It publishes the configured public origin and concrete URLs for the account, game-ticket exchange, cloud-save, leaderboard, regular-race, and time-attack routes. It also explicitly marks matchmaking, score verification, events, resource hosting, and advertising as unavailable until those services are implemented and tested. This endpoint is a service directory; it does not automatically rewrite the APPX executable or make the original client consume these URLs.
+The backend now exposes `GET /api/game/config`. It publishes the configured public origin and concrete URLs for the account, game-ticket exchange, cloud-save, leaderboard, regular-race, and time-attack routes. It also publishes the server-managed event feed. Matchmaking, score verification, resource hosting, and advertising remain unavailable until implemented and tested. This endpoint is a service directory; it does not automatically rewrite the APPX executable or make the original client consume these URLs.
 
 ### Hosting address
 
@@ -123,5 +123,13 @@ Keep `.env` private and never commit it. The phone can remain the origin server 
 - Implemented API routes are published by `/api/game/config`.
 - The Windows 8.1 APPX has not yet been changed to fetch this directory or use the returned URLs.
 - The legacy client request format and response envelope are not yet verified, so the listed legacy paths are provisional compatibility endpoints.
-- Events, resource/CDN delivery, ad serving, and real matchmaking are still unavailable; the directory reports them as such rather than pretending they work.
+- A public `GET /api/events` feed is available and reads operator-managed entries from `store.events`; the original game client is not yet wired to consume it. Resource/CDN delivery, ad serving, and real matchmaking remain unavailable.
 - The JSON file store is development-grade. Use durable database storage and backups before inviting real players.
+
+
+## Event feed and display-only store update
+
+- `GET /api/events` returns configured event records, server time, and an `upcoming` or `active` status based on each event's `startsAt` and `endsAt` fields. Expired events are omitted.
+- Operators populate the `events` array in the server's persistent JSON data file. An empty array means no events are currently configured.
+- `/api/game/config` now advertises the event feed URL and marks the catalog as display-only with purchases disabled.
+- This is a backend feed, not proof that the original APPX renders events. The native game client still needs to request the feed and map its data into the original event UI.
