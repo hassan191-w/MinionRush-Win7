@@ -45,7 +45,12 @@ function recordTimeAttackRoundFinish(race, result, now = Date.now()) {
   const startedAt = Date.parse(race.roundStartedAt);
   const elapsedMs = now - startedAt;
   if (!Number.isFinite(startedAt) || elapsedMs < 0) return { error: 'invalid_round_clock' };
-  if (elapsedMs > 90000) return { error: 'round_time_expired' };
+  if (elapsedMs > 90000) {
+    race.status = 'finished';
+    race.outcome = 'lost';
+    race.finishedAt = new Date(now).toISOString();
+    return { error: 'round_time_expired', lost: true };
+  }
 
   race.roundResults ||= [];
   const round = race.currentRound || 1;
