@@ -74,6 +74,22 @@ function registerSaveViolation({ player, store, currentSave, issues, now = new D
 }
 
 
+function clearSaveIntegrityAfterCleanSave(player, now = new Date().toISOString()) {
+  if (!player.saveIntegrity) return null;
+  if (player.saveIntegrity.resetAt) {
+    player.saveIntegrity.lastResetAt = player.saveIntegrity.resetAt;
+    if (player.saveIntegrity.resetReason) {
+      player.saveIntegrity.lastResetReason = player.saveIntegrity.resetReason;
+    }
+    player.saveIntegrity.warnings = 0;
+    player.saveIntegrity.resetAt = null;
+    delete player.saveIntegrity.resetReason;
+    delete player.saveIntegrity.lastIssueCodes;
+  }
+  player.saveIntegrity.lastCleanSaveAt = now;
+  return player.saveIntegrity;
+}
+
 function resetPlayerGameData({ player, store, now = new Date().toISOString() }) {
   const accountFields = new Set(['id', 'displayName', 'avatar', 'createdAt', 'updatedAt']);
   for (const key of Object.keys(player)) {
@@ -97,4 +113,4 @@ function resetPlayerGameData({ player, store, now = new Date().toISOString() }) 
   return { reset: true, resetAt: now };
 }
 
-module.exports = { parseCurrencyLimits, inspectSave, registerSaveViolation, resetPlayerGameData };
+module.exports = { parseCurrencyLimits, inspectSave, registerSaveViolation, clearSaveIntegrityAfterCleanSave, resetPlayerGameData };
