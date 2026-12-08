@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateRaceSubmission } = require('../src/legacy-compat');
+const { validateRaceSubmission, recordRaceFinish } = require('../src/legacy-compat');
 
 function race(overrides = {}) {
   return {
@@ -40,4 +40,34 @@ test('rejects negative, fractional, and excessive scores', () => {
 
 test('rejects missing race records', () => {
   assert.equal(validateRaceSubmission(null, 'player-a', 1200), 'race_not_found');
+});
+
+test('allows later participants to report after the first finisher', () => {
+  const r = race({ status: 'finishing', results: [{ playerId: 'player-a', score: 900, finishOrder: 1 }] });
+  assert.equal(validateRaceSubmission(r, 'player-b', 1500), null);
+});
+
+test('keeps the first finisher as winner even if the chaser submits a higher score later', () => {
+  const r = race();
+  const first = recordRaceFinish(r, {
+    playerId: 'player-a', displayName: 'First', score: 900,
+    submittedAt: '2026-12-09T10:00:00.000Z'
+  });
+  const second = recordRaceFinish(r, {
+    playerId: 'player-b', displayName: 'Chaser', score: 1500,
+    submittedAt: '2026-12-09T10:00:05.000Z'
+  });
+
+  assert.equal(first.finishOrder, 1);
+  assert.equal(second.finishOrder, 2);
+  assert.equal(r.winner.playerId, 'player-a');
+  assert.equal(r.winner.finishOrder, 1);
+  assert.equal(r.status, 'finished');
+});
+
+test('keeps a one-player race open for its first result and then closes it', () => {
+  const r = race({ players: ['player-a'] });
+  recordRaceFinish(r, { playerId: 'player-a', score: 10, submittedAt: '2026-12-09T10:00:00.000Z' });
+  assert.equal(r.status, 'finished');
+  assert.equal(r.winner.playerId, 'player-a');
 });
