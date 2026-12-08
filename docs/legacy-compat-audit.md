@@ -1,0 +1,34 @@
+# Legacy compatibility audit (Windows 8.1)
+
+This audit describes the current implementation in `server/src/legacy-compat.js`.
+It is a code review, not evidence that the original Windows 8.1 client accepts these responses.
+
+## Implemented placeholders
+
+- `general/sync_all.php`: stores the submitted JSON under `player.save.legacySync`.
+- `multiplayer/start_race.php`: creates a local race record using the submitted theme, lane, length, ghosts, items, and theme metadata.
+- `multiplayer/end_race.php`: records a submitted score and updates the community leaderboard.
+- `time_attack/start_race.php` and `time_attack/end_race.php`: create and finish a local time-attack record.
+- `post_score.php`, `post_score_event.php`, and `post_score_map.php`: append submitted scores to the community leaderboard.
+
+All these routes require the server's cookie session or game bearer token.
+
+## Important limitations found in the current code
+
+1. The success envelope (`success`, `status`, and `ok`) is provisional. The original game's exact response schema has not been captured.
+2. Multiplayer start currently creates a race with only its creator. No verified legacy join/matchmaking route is implemented, so this is not yet real multiplayer.
+3. Multiplayer finish currently allows an authenticated non-participant to be added at finish time. This must not be treated as secure matchmaking and needs correction before public use.
+4. Time-attack finish currently does not reject duplicate submissions and does not verify participant membership.
+5. Scores are client-submitted. There is no replay validation or anti-cheat verification; leaderboard results are therefore untrusted.
+6. Inventory, gadget pods, gifts, time-limited events, and awards return HTTP 501 deliberately. They are not implemented.
+7. Ads, ad rewards, resource downloads, and event configuration are not implemented by this module.
+8. Billing and in-app purchase endpoints are intentionally excluded. The app's purchase metadata and platform licensing must remain untouched.
+
+## Evidence required before claiming client compatibility
+
+- A sanitized capture from the original client showing method, path, content type, field names, and response shape (never log cookies, bearer tokens, OAuth codes, or save contents).
+- A repeatable Windows 8.1 test showing login, cloud-save upload/restore, and each supported legacy request.
+- A separate matchmaking design based on a verified client route or an explicitly documented community-client protocol.
+- Server-side score validation before publishing competitive leaderboard results.
+
+Until these checks pass, describe the endpoints as preliminary compatibility scaffolding, not working original-game online services.
