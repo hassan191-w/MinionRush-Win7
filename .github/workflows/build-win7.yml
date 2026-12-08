@@ -28,7 +28,7 @@ jobs:
             throw "The archive was expanded, but CMakeLists.txt is missing."
           }
 
-      - name: Configure CMake (Visual Studio 2019 x64)
+      - name: Configure CMake (Visual Studio 2022 x64)
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 
       - name: Build Release
