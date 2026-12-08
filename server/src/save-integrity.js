@@ -75,12 +75,17 @@ function registerSaveViolation({ player, store, currentSave, issues, now = new D
 
 
 function resetPlayerGameData({ player, store, now = new Date().toISOString() }) {
+  const accountFields = new Set(['id', 'displayName', 'avatar', 'createdAt', 'updatedAt']);
+  for (const key of Object.keys(player)) {
+    if (!accountFields.has(key)) delete player[key];
+  }
   player.save = {};
   player.saveUpdatedAt = now;
   player.stats = { runs: 0, bestScore: 0 };
   player.inventory = {};
   player.eventProgress = {};
   player.saveIntegrity = { warnings: 0, maxWarnings: 3, resetAt: now, resetReason: 'player_requested_full_reset' };
+  player.updatedAt = now;
   store.leaderboard = (store.leaderboard || []).filter(row => row.playerId !== player.id);
   for (const race of store.races || []) {
     race.players = (race.players || []).filter(id => id !== player.id);
