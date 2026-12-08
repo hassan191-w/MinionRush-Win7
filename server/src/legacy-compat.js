@@ -1,0 +1,180 @@
+'use strict';
+
+// Compatibility endpoints for the legacy Minion Rush PHP API.
+// These routes intentionally exclude all billing, IAP and store endpoints.
+// The old client wire format is only partially documented; responses are
+// normalized JSON until a real client capture confirms the original schema.
+
+function installLegacyCompat({ app, auth, store, persist, crypto }) {
+  const router = require('express').Router();
+
+  function bodyObject(req) {
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) return req.body;
+    return {};
+  }
+  function asInt(value, fallback = 0) {
+    const n = Number(value);
+    return Number.isSafeInteger(n) && n >= 0 ? n : fallback;
+  }
+  function publicPlayer(player) {
+    return {
+      player_id: player.id,
+      player_name: player.displayName || 'Player',
+      avatar_url: player.avatar || null
+    };
+  }
+  function legacyOk(res, data = {}) {
+    // Include common success indicators while the exact legacy envelope is
+    // awaiting capture from the original client.
+    return res.json({ success: 1, status: 'ok', ok: true, ...data });
+  }
+
+  // Cloud-save synchronization. Keep the complete submitted payload because
+  // the game's save schema is proprietary and must not be flattened.
+  router.post('/public/api_v10/scripts/general/sync_all.php', auth, async (req, res) => {
+    const payload = bodyObject(req);
+    if (!Object.keys(payload).length) return res.status(400).json({ success: 0, error: 'empty_sync_payload' });
+    const bytes = Buffer.byteLength(JSON.stringify(payload));
+    if (bytes > 128 * 1024) return res.status(413).json({ success: 0, error: 'sync_payload_too_large' });
+    req.player.save = { ...(req.player.save || {}), legacySync: payload };
+    req.player.updatedAt = new Date().toISOString();
+    await persist();
+    return legacyOk(res, { player: publicPlayer(req.player), updated_at: req.player.updatedAt });
+  });
+
+  // Multiplayer start/end. We retain the client race metadata and submitted
+  // scores, but do not claim anti-cheat verification.
+  router.post('/public/api_v10/scripts/multiplayer/start_race.php', auth, async (req, res) => {
+    const input = bodyObject(req);
+    const race = {
+      id: crypto.randomUUID(),
+      name: typeof input.theme_name === 'string' ? input.theme_name.slice(0, 48) : 'Multiplayer Race',
+      status: 'open',
+      createdBy: req.player.id,
+      createdAt: new Date().toISOString(),
+      players: [req.player.id],
+      results: [],
+      legacy: {
+        lane: input.lane ?? null,
+        length: asInt(input.length),
+        ghosts: input.ghosts ?? null,
+        items: input.items ?? null,
+        themes_info: input.themes_info ?? null
+      }
+    };
+    store.races.unshift(race);
+    store.races = store.races.slice(0, 500);
+    await persist();
+    return legacyOk(res, { race_id: race.id, client_race_id: race.id, race });
+  });
+
+  router.post('/public/api_v10/scripts/multiplayer/end_race.php', auth, async (req, res) => {
+    const input = bodyObject(req);
+    const raceId = String(input.client_race_id || input.race_id || '');
+    const race = store.races.find(item => item.id === raceId);
+    const score = asInt(input.new_score, asInt(input.position_score) + asInt(input.streak_score));
+    if (!race) return res.status(404).json({ success: 0, error: 'race_not_found' });
+    if (!race.players.includes(req.player.id)) race.players.push(req.player.id);
+    if (!race.results.some(result => result.playerId === req.player.id)) {
+      race.results.push({
+        playerId: req.player.id,
+        displayName: req.player.displayName || 'Player',
+        score,
+        submittedAt: new Date().toISOString(),
+        legacy: {
+          theme: input.theme ?? null,
+          theme_version: input.theme_version ?? null,
+          ghost_version: input.ghost_version ?? null,
+          winning_streak: asInt(input.winning_streak),
+          max_winning_streak: asInt(input.max_winning_streak)
+        }
+      });
+      store.leaderboard.push({
+        playerId: req.player.id,
+        displayName: req.player.displayName || 'Player',
+        score,
+        raceId: race.id,
+        submittedAt: new Date().toISOString()
+      });
+      req.player.stats ||= { runs: 0, bestScore: 0 };
+      req.player.stats.runs += 1;
+      req.player.stats.bestScore = Math.max(req.player.stats.bestScore || 0, score);
+    }
+    race.status = 'finished';
+    await persist();
+    return legacyOk(res, { race_id: race.id, score, race });
+  });
+
+  // Time-attack records share the same storage model but remain distinguishable.
+  router.post('/public/api_v10/scripts/time_attack/start_race.php', auth, async (req, res) => {
+    const race = {
+      id: crypto.randomUUID(), name: 'Time Attack', mode: 'time_attack',
+      status: 'open', createdBy: req.player.id, createdAt: new Date().toISOString(),
+      players: [req.player.id], results: [], legacy: bodyObject(req)
+    };
+    store.races.unshift(race);
+    store.races = store.races.slice(0, 500);
+    await persist();
+    return legacyOk(res, { race_id: race.id, client_race_id: race.id });
+  });
+
+  router.post('/public/api_v10/scripts/time_attack/end_race.php', auth, async (req, res) => {
+    const input = bodyObject(req);
+    const raceId = String(input.client_race_id || input.race_id || '');
+    const race = store.races.find(item => item.id === raceId && item.mode === 'time_attack');
+    if (!race) return res.status(404).json({ success: 0, error: 'time_attack_not_found' });
+    const score = asInt(input.new_score, asInt(input.score));
+    race.status = 'finished';
+    race.results.push({ playerId: req.player.id, displayName: req.player.displayName || 'Player', score, submittedAt: new Date().toISOString() });
+    store.leaderboard.push({ playerId: req.player.id, displayName: req.player.displayName || 'Player', score, raceId: race.id, submittedAt: new Date().toISOString() });
+    await persist();
+    return legacyOk(res, { race_id: race.id, score });
+  });
+
+  // Leaderboard score posts used by several legacy game modes.
+  for (const endpoint of [
+    '/public/api_v10/post_score.php',
+    '/public/api_v10/post_score_event.php',
+    '/public/api_v10/post_score_map.php'
+  ]) {
+    router.post(endpoint, auth, async (req, res) => {
+      const input = bodyObject(req);
+      const score = asInt(input.score, asInt(input.new_score));
+      store.leaderboard.push({
+        playerId: req.player.id,
+        displayName: req.player.displayName || 'Player',
+        score,
+        submittedAt: new Date().toISOString(),
+        source: endpoint.split('/').pop()
+      });
+      store.leaderboard = store.leaderboard.slice(-5000);
+      req.player.stats ||= { runs: 0, bestScore: 0 };
+      req.player.stats.bestScore = Math.max(req.player.stats.bestScore || 0, score);
+      await persist();
+      return legacyOk(res, { score });
+    });
+  }
+
+  // Other discovered routes are deliberately reported as unsupported rather
+  // than returning fake success or touching inventory/store state.
+  const unsupported = [
+    '/public/api_v10/scripts/server_inventory/gadget_pods_sync.php',
+    '/public/api_v10/scripts/server_inventory/powerups_sync.php',
+    '/public/api_v10/scripts/gadget_pods/open_gadget_pod.php',
+    '/public/api_v10/scripts/gifts/claim_gift.php',
+    '/public/api_v10/scripts/tle/claim_tle.php',
+    '/public/api_v10/awards_script.php',
+    '/social_player.php'
+  ];
+  for (const endpoint of unsupported) {
+    router.all(endpoint, (_req, res) => res.status(501).json({
+      success: 0,
+      error: 'legacy_protocol_not_mapped',
+      endpoint
+    }));
+  }
+
+  app.use(router);
+}
+
+module.exports = { installLegacyCompat };
