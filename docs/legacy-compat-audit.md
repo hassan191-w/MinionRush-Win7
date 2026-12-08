@@ -44,3 +44,9 @@ The current branch now also:
 - Adds a GitHub Actions workflow to run `npm ci` and `npm test` on Node.js 20.
 
 These checks harden the community server but do not establish compatibility with the original game protocol or anti-cheat verification.
+
+## First-finisher rule
+
+The legacy multiplayer finish handler now assigns a monotonically increasing `finishOrder` based on the order in which the server accepts each participant's finish request. The first accepted finisher is stored in `race.winner` and is never replaced by a later participant, even if that later participant submits a higher score. Later registered participants may still submit their finish result while the race is in the `finishing` state; the race becomes `finished` after all registered participants have submitted.
+
+Important limitation: this is server-receipt order, not independently verified physical finish-line timing. A delayed network request could arrive after another player's request even if the client crossed earlier. The current legacy start route also creates a race with only its creator; a verified legacy matchmaking/join protocol is still needed before this can be considered working multiplayer in the original Windows 8.1 game. Client-submitted scores remain unverified.
