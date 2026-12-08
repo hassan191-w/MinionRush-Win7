@@ -18,6 +18,9 @@ const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
 const COOKIE = 'mr_session';
 const OAUTH_COOKIE = 'mr_oauth_state';
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000;
+const GAME_TOKEN_TTL = 14 * 24 * 60 * 60 * 1000;
+const GAME_TICKET_TTL = 2 * 60 * 1000;
+const GAME_CALLBACK_URI = process.env.GAME_CALLBACK_URI || 'minionrush://auth';
 
 if (SECRET.length < 32) {
   console.error('SESSION_SECRET must be at least 32 characters. Copy .env.example to .env and set it.');
@@ -33,7 +36,7 @@ installLegacyProtocolObserver(app);
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
-let store = { players: {}, sessions: {}, races: [], leaderboard: [] };
+let store = { players: {}, sessions: {}, gameTokens: {}, gameTickets: {}, races: [], leaderboard: [] };
 let writeQueue = Promise.resolve();
 
 async function loadStore() {
@@ -46,6 +49,8 @@ async function loadStore() {
   }
   store.players ||= {};
   store.sessions ||= {};
+  store.gameTokens ||= {};
+  store.gameTickets ||= {};
   store.races ||= [];
   store.leaderboard ||= [];
   pruneSessions();
@@ -88,7 +93,7 @@ function newSession(res, playerId) {
   store.sessions[id] = { playerId, expiresAt: Date.now() + SESSION_TTL };
   setCookie(res, COOKIE, id + '.' + sign(id), SESSION_TTL / 1000);
 }
-function auth(req, res, next) {
+function authCookie(req, res, next) {
   const token = parseCookies(req)[COOKIE] || '';
   const [id, mac] = token.split('.');
   if (!id || !mac || !safeEqual(sign(id), mac)) return res.status(401).json({ error: 'login_required' });
@@ -102,6 +107,28 @@ function auth(req, res, next) {
   req.sessionId = id;
   next();
 }
+function tokenHash(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+function authGame(req, res, next) {
+  const header = req.get('authorization') || '';
+  const match = /^Bearer ([A-Za-z0-9_-]{40,})$/.exec(header);
+  if (!match) return res.status(401).json({ error: 'game_login_required' });
+  const hash = tokenHash(match[1]);
+  const session = store.gameTokens[hash];
+  if (!session || session.expiresAt < Date.now()) {
+    if (session) delete store.gameTokens[hash];
+    return res.status(401).json({ error: 'game_token_expired' });
+  }
+  req.player = store.players[session.playerId];
+  if (!req.player) return res.status(401).json({ error: 'player_not_found' });
+  req.gameTokenHash = hash;
+  next();
+}
+function auth(req, res, next) {
+  if ((req.get('authorization') || '').startsWith('Bearer ')) return authGame(req, res, next);
+  return authCookie(req, res, next);
+}
 function publicPlayer(p) {
   return { id: p.id, displayName: p.displayName, avatar: p.avatar || null, createdAt: p.createdAt, updatedAt: p.updatedAt };
 }
@@ -109,11 +136,12 @@ function validText(v, max = 32) { return typeof v === 'string' && v.trim().lengt
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'minion-rush-community-api', version: '0.1.0' }));
 
-app.get('/api/auth/discord', (_req, res) => {
+app.get('/api/auth/discord', (req, res) => {
   const { DISCORD_CLIENT_ID, DISCORD_REDIRECT_URI } = process.env;
   if (!DISCORD_CLIENT_ID || !DISCORD_REDIRECT_URI) return res.status(503).json({ error: 'discord_oauth_not_configured' });
   const state = crypto.randomBytes(24).toString('hex');
-  setCookie(res, OAUTH_COOKIE, state, 600);
+  const flow = req.query.client === 'game' ? 'game' : 'web';
+  setCookie(res, OAUTH_COOKIE, state + '.' + flow, 600);
   const url = new URL('https://discord.com/oauth2/authorize');
   url.searchParams.set('client_id', DISCORD_CLIENT_ID);
   url.searchParams.set('response_type', 'code');
@@ -124,9 +152,10 @@ app.get('/api/auth/discord', (_req, res) => {
 });
 
 app.get('/api/auth/discord/callback', async (req, res) => {
-  const expected = parseCookies(req)[OAUTH_COOKIE] || '';
+  const cookieState = parseCookies(req)[OAUTH_COOKIE] || '';
   clearCookie(res, OAUTH_COOKIE);
-  if (!req.query.code || !req.query.state || !safeEqual(expected, req.query.state)) return res.status(400).send('Discord sign-in could not be verified. Return to the game and try again.');
+  const [expected, flow = 'web'] = cookieState.split('.');
+  if (!req.query.code || !req.query.state || !safeEqual(expected, req.query.state) || !['web', 'game'].includes(flow)) return res.status(400).send('Discord sign-in could not be verified. Return to the game and try again.');
   try {
     const form = new URLSearchParams({
       client_id: process.env.DISCORD_CLIENT_ID,
@@ -152,6 +181,14 @@ app.get('/api/auth/discord/callback', async (req, res) => {
     store.players[id].displayName = String(discordUser.global_name || discordUser.username || 'Player').slice(0, 32);
     store.players[id].avatar = avatar;
     store.players[id].updatedAt = now;
+    if (flow === 'game') {
+      const ticket = crypto.randomBytes(32).toString('base64url');
+      store.gameTickets[tokenHash(ticket)] = { playerId: id, expiresAt: Date.now() + GAME_TICKET_TTL };
+      await persist();
+      const callback = new URL(GAME_CALLBACK_URI);
+      callback.searchParams.set('ticket', ticket);
+      return res.redirect(callback.toString());
+    }
     newSession(res, id);
     await persist();
     res.redirect(BASE_URL + '/');
@@ -161,10 +198,26 @@ app.get('/api/auth/discord/callback', async (req, res) => {
   }
 });
 
+app.post('/api/game/session/exchange', async (req, res) => {
+  const ticket = typeof req.body?.ticket === 'string' ? req.body.ticket : '';
+  if (ticket.length < 40 || ticket.length > 128) return res.status(400).json({ error: 'invalid_game_ticket' });
+  const hash = tokenHash(ticket);
+  const pending = store.gameTickets[hash];
+  delete store.gameTickets[hash];
+  if (!pending || pending.expiresAt < Date.now()) {
+    await persist();
+    return res.status(401).json({ error: 'game_ticket_expired_or_used' });
+  }
+  const token = crypto.randomBytes(48).toString('base64url');
+  store.gameTokens[tokenHash(token)] = { playerId: pending.playerId, expiresAt: Date.now() + GAME_TOKEN_TTL };
+  await persist();
+  res.json({ access_token: token, token_type: 'Bearer', expires_in: GAME_TOKEN_TTL / 1000 });
+});
 app.get('/api/me', auth, (req, res) => res.json({ player: publicPlayer(req.player), stats: req.player.stats || {} }));
 app.post('/api/logout', auth, async (req, res) => {
-  delete store.sessions[req.sessionId];
-  clearCookie(res, COOKIE);
+  if (req.sessionId) delete store.sessions[req.sessionId];
+  if (req.gameTokenHash) delete store.gameTokens[req.gameTokenHash];
+  if (req.sessionId) clearCookie(res, COOKIE);
   await persist();
   res.json({ ok: true });
 });
