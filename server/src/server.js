@@ -9,6 +9,7 @@ const path = require('node:path');
 const { installLegacyCompat } = require('./legacy-compat');
 const { installLegacyProtocolObserver } = require('./legacy-protocol-observer');
 const { parseCurrencyLimits, inspectSave, registerSaveViolation, resetPlayerGameData } = require('./save-integrity');
+const { installEventAdminRoutes } = require('./event-admin');
 const SAVE_CURRENCY_LIMITS = parseCurrencyLimits(process.env.SAVE_CURRENCY_LIMITS_JSON || '{}');
 
 const app = express();
@@ -329,7 +330,9 @@ app.post('/api/game/reset', auth, async (req, res) => {
   });
 });
 
-// Public event feed. Operators populate store.events in the server data file;
+installEventAdminRoutes(app, { store, persist, adminToken: process.env.EVENTS_ADMIN_TOKEN || '' });
+
+// Public event feed. Operators manage store.events through the protected admin endpoint;
 // the client should treat serverTime as authoritative for event windows.
 app.get('/api/events', (_req, res) => {
   const now = Date.now();
