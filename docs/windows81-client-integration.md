@@ -68,11 +68,39 @@ Important limitations:
 - Inventory, gadget pods, powerups, gifts, event reward claims, and awards are explicitly unsupported (HTTP 501). The server must not report those operations as successful.
 - Event definitions are not automatically synchronized from the original publisher.
 
-## 5. Store and purchases
+## 5. Event administration
+
+The server operator can replace the public event list without editing the JSON data file:
+
+```http
+PUT /api/admin/events
+Authorization: Bearer <EVENTS_ADMIN_TOKEN>
+Content-Type: application/json
+
+{
+  "events": [
+    {
+      "id": "winter-run",
+      "title": "Winter Run",
+      "description": "Community challenge",
+      "type": "challenge",
+      "startsAt": "2030-01-01T00:00:00.000Z",
+      "endsAt": "2030-01-08T00:00:00.000Z",
+      "rewards": [
+        { "type": "coins", "label": "Coin reward", "amount": 250 }
+      ]
+    }
+  ]
+}
+```
+
+Set `EVENTS_ADMIN_TOKEN` in the server environment to a private random value of at least 32 characters. Keep it out of the game client, repository, screenshots, and chat. Only the server operator should call this endpoint. The request replaces the complete event list; it does not grant rewards or alter player inventories. The endpoint validates IDs, dates, text lengths, and reward display metadata.
+
+## 6. Store and purchases
 
 The public config advertises a display-only store and `purchases_enabled: false`. Do not call original billing, IAP, or purchase endpoints. The legacy compatibility router intentionally does not implement purchase routes.
 
-## 6. Required Windows 8.1 client work
+## 7. Required Windows 8.1 client work
 
 The original game client still needs code changes to:
 - register and handle the `minionrush://auth` protocol activation;
