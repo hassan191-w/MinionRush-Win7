@@ -5,6 +5,15 @@
 // The old client wire format is only partially documented; responses are
 // normalized JSON until a real client capture confirms the original schema.
 
+function validateRaceSubmission(race, playerId, score) {
+  if (!race) return 'race_not_found';
+  if (race.status !== 'open') return 'race_not_open';
+  if (!Array.isArray(race.players) || !race.players.includes(playerId)) return 'player_not_in_race';
+  if (!Number.isSafeInteger(score) || score < 0 || score > 100000000) return 'invalid_score';
+  if ((race.results || []).some(result => result.playerId === playerId)) return 'result_already_submitted';
+  return null;
+}
+
 function installLegacyCompat({ app, auth, store, persist, crypto }) {
   const router = require('express').Router();
 
@@ -75,14 +84,12 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
     const race = store.races.find(item => item.id === raceId && item.mode !== 'time_attack');
     const scoreValue = input.new_score ?? (Number(input.position_score) + Number(input.streak_score));
     const score = Number(scoreValue);
-    if (!race) return res.status(404).json({ success: 0, error: 'race_not_found' });
-    if (race.status !== 'open') return res.status(409).json({ success: 0, error: 'race_not_open' });
-    if (!race.players.includes(req.player.id)) return res.status(403).json({ success: 0, error: 'player_not_in_race' });
-    if (!Number.isSafeInteger(score) || score < 0 || score > 100000000) {
-      return res.status(400).json({ success: 0, error: 'invalid_score' });
-    }
-    if (race.results.some(result => result.playerId === req.player.id)) {
-      return res.status(409).json({ success: 0, error: 'result_already_submitted' });
+    const validationError = validateRaceSubmission(race, req.player.id, score);
+    if (validationError) {
+      const status = validationError === 'race_not_found' ? 404
+        : validationError === 'player_not_in_race' ? 403
+        : validationError === 'invalid_score' ? 400 : 409;
+      return res.status(status).json({ success: 0, error: validationError });
     }
     {
       race.results.push({
@@ -132,14 +139,12 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
     const raceId = String(input.client_race_id || input.race_id || '');
     const race = store.races.find(item => item.id === raceId && item.mode === 'time_attack');
     if (!race) return res.status(404).json({ success: 0, error: 'time_attack_not_found' });
-    if (race.status !== 'open') return res.status(409).json({ success: 0, error: 'race_not_open' });
-    if (!race.players.includes(req.player.id)) return res.status(403).json({ success: 0, error: 'player_not_in_race' });
-    if (race.results.some(result => result.playerId === req.player.id)) {
-      return res.status(409).json({ success: 0, error: 'result_already_submitted' });
-    }
     const score = Number(input.new_score ?? input.score);
-    if (!Number.isSafeInteger(score) || score < 0 || score > 100000000) {
-      return res.status(400).json({ success: 0, error: 'invalid_score' });
+    const validationError = validateRaceSubmission(race, req.player.id, score);
+    if (validationError) {
+      const status = validationError === 'player_not_in_race' ? 403
+        : validationError === 'invalid_score' ? 400 : 409;
+      return res.status(status).json({ success: 0, error: validationError });
     }
     race.status = 'finished';
     race.results.push({ playerId: req.player.id, displayName: req.player.displayName || 'Player', score, submittedAt: new Date().toISOString() });
@@ -194,4 +199,4 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
   app.use(router);
 }
 
-module.exports = { installLegacyCompat };
+module.exports = { installLegacyCompat, validateRaceSubmission };
