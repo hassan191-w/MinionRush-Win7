@@ -168,7 +168,12 @@ app.get('/api/game/config', (_req, res) => {
     cloud_save: {
       get: url('/api/save'),
       put: url('/api/save'),
-      available: true
+      available: true,
+      integrity: {
+        warning_limit: 3,
+        currency_checks_enabled: Object.keys(SAVE_CURRENCY_LIMITS).length > 0,
+        server_configured_currency_paths: Object.keys(SAVE_CURRENCY_LIMITS).length
+      }
     },
     competition: {
       leaderboard: url('/api/leaderboard'),
