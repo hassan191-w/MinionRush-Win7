@@ -32,6 +32,65 @@ function recordRaceFinish(race, result) {
   return recorded;
 }
 
+function joinLegacyMultiplayerMatch({ races, playerId, input, now = Date.now(), createId }) {
+  const theme = typeof input.theme_name === 'string' ? input.theme_name.slice(0, 48) : 'Multiplayer Race';
+  const length = Number.isSafeInteger(Number(input.length)) && Number(input.length) >= 0 ? Number(input.length) : 0;
+  const windowMs = 60_000;
+  const maxPlayers = 4;
+
+  // A retry from the same player must return their existing waiting room.
+  const own = races.find(race =>
+    race.mode !== 'time_attack' &&
+    race.status === 'open' &&
+    Array.isArray(race.players) &&
+    race.players.includes(playerId) &&
+    race.matchmaking?.status === 'waiting'
+  );
+  if (own) return { race: own, matched: false, reused: true };
+
+  const candidate = races.find(race => {
+    if (race.mode === 'time_attack' || race.status !== 'open') return false;
+    if (!Array.isArray(race.players) || race.players.length >= maxPlayers || race.players.includes(playerId)) return false;
+    if (race.matchmaking?.status !== 'waiting') return false;
+    const created = Date.parse(race.createdAt);
+    if (!Number.isFinite(created) || now - created > windowMs || now < created) return false;
+    return race.name === theme && Number(race.legacy?.length || 0) === length;
+  });
+
+  if (candidate) {
+    candidate.players.push(playerId);
+    candidate.matchmaking.playerCount = candidate.players.length;
+    if (candidate.players.length >= maxPlayers) candidate.matchmaking.status = 'ready';
+    return { race: candidate, matched: true, reused: false };
+  }
+
+  const race = {
+    id: createId(),
+    name: theme,
+    status: 'open',
+    createdBy: playerId,
+    createdAt: new Date(now).toISOString(),
+    players: [playerId],
+    results: [],
+    matchmaking: {
+      status: 'waiting',
+      playerCount: 1,
+      maxPlayers,
+      expiresAt: new Date(now + windowMs).toISOString()
+    },
+    legacy: {
+      lane: input.lane ?? null,
+      length,
+      ghosts: input.ghosts ?? null,
+      items: input.items ?? null,
+      themes_info: input.themes_info ?? null
+    }
+  };
+  races.unshift(race);
+  races.splice(500);
+  return { race, matched: false, reused: false };
+}
+
 function startTimeAttackRound(race, now = Date.now()) {
   race.currentRound = race.currentRound || 1;
   race.maxRounds = 5;
@@ -132,26 +191,22 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
   // scores, but do not claim anti-cheat verification.
   router.post('/public/api_v10/scripts/multiplayer/start_race.php', auth, async (req, res) => {
     const input = bodyObject(req);
-    const race = {
-      id: crypto.randomUUID(),
-      name: typeof input.theme_name === 'string' ? input.theme_name.slice(0, 48) : 'Multiplayer Race',
-      status: 'open',
-      createdBy: req.player.id,
-      createdAt: new Date().toISOString(),
-      players: [req.player.id],
-      results: [],
-      legacy: {
-        lane: input.lane ?? null,
-        length: asInt(input.length),
-        ghosts: input.ghosts ?? null,
-        items: input.items ?? null,
-        themes_info: input.themes_info ?? null
-      }
-    };
-    store.races.unshift(race);
-    store.races = store.races.slice(0, 500);
+    const result = joinLegacyMultiplayerMatch({
+      races: store.races,
+      playerId: req.player.id,
+      input,
+      createId: () => crypto.randomUUID()
+    });
     await persist();
-    return legacyOk(res, { race_id: race.id, client_race_id: race.id, race });
+    return legacyOk(res, {
+      race_id: result.race.id,
+      client_race_id: result.race.id,
+      matchmaking_status: result.race.matchmaking.status,
+      player_count: result.race.players.length,
+      max_players: result.race.matchmaking.maxPlayers,
+      matched: result.matched,
+      race: result.race
+    });
   });
 
   router.post('/public/api_v10/scripts/multiplayer/end_race.php', auth, async (req, res) => {
@@ -297,4 +352,4 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
   app.use(router);
 }
 
-module.exports = { installLegacyCompat, validateRaceSubmission, recordRaceFinish, startTimeAttackRound, recordTimeAttackRoundFinish };
+module.exports = { installLegacyCompat, validateRaceSubmission, recordRaceFinish, joinLegacyMultiplayerMatch, startTimeAttackRound, recordTimeAttackRoundFinish };
