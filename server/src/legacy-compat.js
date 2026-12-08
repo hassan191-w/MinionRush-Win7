@@ -14,6 +14,24 @@ function validateRaceSubmission(race, playerId, score) {
   return null;
 }
 
+function recordRaceFinish(race, result) {
+  race.results ||= [];
+  const finishOrder = race.results.length + 1;
+  const recorded = { ...result, finishOrder };
+  race.results.push(recorded);
+  if (!race.winner) {
+    race.winner = {
+      playerId: recorded.playerId,
+      displayName: recorded.displayName,
+      finishOrder,
+      finishedAt: recorded.submittedAt
+    };
+  }
+  race.status = 'finishing';
+  if (race.results.length >= race.players.length) race.status = 'finished';
+  return recorded;
+}
+
 function installLegacyCompat({ app, auth, store, persist, crypto }) {
   const router = require('express').Router();
 
@@ -92,14 +110,11 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
       return res.status(status).json({ success: 0, error: validationError });
     }
     {
-      const finishedAt = new Date().toISOString();
-      const finishOrder = race.results.length + 1;
-      const result = {
+      const result = recordRaceFinish(race, {
         playerId: req.player.id,
         displayName: req.player.displayName || 'Player',
         score,
-        finishOrder,
-        submittedAt: finishedAt,
+        submittedAt: new Date().toISOString(),
         legacy: {
           theme: input.theme ?? null,
           theme_version: input.theme_version ?? null,
@@ -107,14 +122,7 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
           winning_streak: asInt(input.winning_streak),
           max_winning_streak: asInt(input.max_winning_streak)
         }
-      };
-      race.results.push(result);
-      // The first result accepted by the server is the race winner.
-      // Later finishers are recorded but can never replace that winner.
-      if (!race.winner) {
-        race.winner = { playerId: req.player.id, displayName: result.displayName, finishOrder, finishedAt };
-      }
-      race.status = 'finishing';
+      });
       store.leaderboard.push({
         playerId: req.player.id,
         displayName: req.player.displayName || 'Player',
@@ -126,7 +134,6 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
       req.player.stats.runs += 1;
       req.player.stats.bestScore = Math.max(req.player.stats.bestScore || 0, score);
     }
-    if (race.results.length >= race.players.length) race.status = 'finished';
     await persist();
     return legacyOk(res, { race_id: race.id, score, race });
   });
@@ -209,4 +216,4 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
   app.use(router);
 }
 
-module.exports = { installLegacyCompat, validateRaceSubmission };
+module.exports = { installLegacyCompat, validateRaceSubmission, recordRaceFinish };
