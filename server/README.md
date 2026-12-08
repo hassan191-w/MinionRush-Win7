@@ -18,7 +18,7 @@ Independent backend foundation for the community Windows port. It does not imper
 3. Set a random `SESSION_SECRET` (at least 32 characters).
 4. Create a Discord application and set its OAuth2 redirect URL to the exact `DISCORD_REDIRECT_URI` in `.env`. Add its client ID and secret.
 5. `npm start`
-6. Open `http://localhost:3000/api/health`.
+6. Open `http://localhost:3000/api/health`.\n7. Run the automated server smoke tests with `npm test`.
 
 For public hosting set `BASE_URL`, `DISCORD_REDIRECT_URI`, and `COOKIE_SECURE=true` with HTTPS. Never commit `.env` or share the Discord client secret. Use Discord's official OAuth2 application configuration.
 
