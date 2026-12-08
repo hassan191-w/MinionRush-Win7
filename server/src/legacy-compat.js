@@ -7,7 +7,7 @@
 
 function validateRaceSubmission(race, playerId, score) {
   if (!race) return 'race_not_found';
-  if (race.status !== 'open') return 'race_not_open';
+  if (!['open', 'finishing'].includes(race.status)) return 'race_not_open';
   if (!Array.isArray(race.players) || !race.players.includes(playerId)) return 'player_not_in_race';
   if (!Number.isSafeInteger(score) || score < 0 || score > 100000000) return 'invalid_score';
   if ((race.results || []).some(result => result.playerId === playerId)) return 'result_already_submitted';
@@ -92,11 +92,14 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
       return res.status(status).json({ success: 0, error: validationError });
     }
     {
-      race.results.push({
+      const finishedAt = new Date().toISOString();
+      const finishOrder = race.results.length + 1;
+      const result = {
         playerId: req.player.id,
         displayName: req.player.displayName || 'Player',
         score,
-        submittedAt: new Date().toISOString(),
+        finishOrder,
+        submittedAt: finishedAt,
         legacy: {
           theme: input.theme ?? null,
           theme_version: input.theme_version ?? null,
@@ -104,7 +107,14 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
           winning_streak: asInt(input.winning_streak),
           max_winning_streak: asInt(input.max_winning_streak)
         }
-      });
+      };
+      race.results.push(result);
+      // The first result accepted by the server is the race winner.
+      // Later finishers are recorded but can never replace that winner.
+      if (!race.winner) {
+        race.winner = { playerId: req.player.id, displayName: result.displayName, finishOrder, finishedAt };
+      }
+      race.status = 'finishing';
       store.leaderboard.push({
         playerId: req.player.id,
         displayName: req.player.displayName || 'Player',
