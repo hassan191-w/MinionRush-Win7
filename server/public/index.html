@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Minion Rush Community</title>
+<style>body{font:16px system-ui;background:#111827;color:#f9fafb;margin:0;padding:28px}main{max-width:760px;margin:auto}section{background:#1f2937;border:1px solid #374151;border-radius:14px;padding:20px;margin:16px 0}button,a.btn{background:#5865f2;color:white;border:0;border-radius:9px;padding:11px 16px;text-decoration:none;font-weight:700;cursor:pointer}pre,textarea{width:100%;box-sizing:border-box;background:#0b1220;color:#e5e7eb;border:1px solid #4b5563;border-radius:8px;padding:12px}textarea{min-height:130px}small{color:#9ca3af}.hidden{display:none}li{padding:5px}</style></head>
+<body><main><h1>🍌 Minion Rush Community</h1><p>Community account, cloud save and race-service test panel.</p>
+<section id="signedout"><h2>Player account</h2><p>Sign in with Discord to create or load your game profile.</p><a class="btn" href="/api/auth/discord">Continue with Discord</a></section>
+<section id="signedin" class="hidden"><h2 id="name">Player</h2><p id="stats"></p><button id="logout">Log out</button><h3>Cloud save JSON</h3><textarea id="save">{}</textarea><p><button id="load">Load save</button> <button id="store">Save to server</button></p><p id="message"></p></section>
+<section><h2>Leaderboard</h2><ol id="leaders"><li>Loading…</li></ol></section>
+<section><h2>API status</h2><pre id="health">Checking…</pre></section>
+<footer><small>Independent community service. Not an official Gameloft service. Race scores are prototype client submissions.</small></footer></main>
+<script>
+const $=id=>document.getElementById(id);
+async function api(url,opts={}){const r=await fetch(url,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+async function refresh(){try{const d=await api('/api/me');$('signedout').classList.add('hidden');$('signedin').classList.remove('hidden');$('name').textContent=d.player.displayName;$('stats').textContent='Runs: '+(d.stats.runs||0)+' · Best score: '+(d.stats.bestScore||0);const s=await api('/api/save');$('save').value=JSON.stringify(s.save||{},null,2)}catch(e){$('signedout').classList.remove('hidden');$('signedin').classList.add('hidden')}}
+$('load').onclick=async()=>{try{const d=await api('/api/save');$('save').value=JSON.stringify(d.save||{},null,2);$('message').textContent='Save loaded.'}catch(e){$('message').textContent=e.message}};
+$('store').onclick=async()=>{try{const save=JSON.parse($('save').value);await api('/api/save',{method:'PUT',body:JSON.stringify({save})});$('message').textContent='Saved to server.'}catch(e){$('message').textContent='Could not save: '+e.message}};
+$('logout').onclick=async()=>{try{await api('/api/logout',{method:'POST'});location.reload()}catch(e){$('message').textContent=e.message}};
+(async()=>{try{$('health').textContent=JSON.stringify(await api('/api/health'),null,2)}catch(e){$('health').textContent=e.message}try{const d=await api('/api/leaderboard');$('leaders').innerHTML=d.entries.length?d.entries.map(x=>'<li>'+escapeHtml(x.displayName)+' — '+x.score+'</li>').join(''):'<li>No scores yet.</li>'}catch(e){$('leaders').textContent='Unavailable'}await refresh()})();
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+</script></body></html>

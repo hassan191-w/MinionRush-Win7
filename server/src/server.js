@@ -25,6 +25,7 @@ if (SECRET.length < 32) {
 app.disable('x-powered-by');
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json({ limit: '256kb' }));
+app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
 let store = { players: {}, sessions: {}, races: [], leaderboard: [] };
 let writeQueue = Promise.resolve();
