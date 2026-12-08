@@ -8,7 +8,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { installLegacyCompat } = require('./legacy-compat');
 const { installLegacyProtocolObserver } = require('./legacy-protocol-observer');
-const { parseCurrencyLimits, inspectSave, registerSaveViolation, resetPlayerGameData } = require('./save-integrity');
+const { parseCurrencyLimits, inspectSave, registerSaveViolation, clearSaveIntegrityAfterCleanSave, resetPlayerGameData } = require('./save-integrity');
 const { installEventAdminRoutes } = require('./event-admin');
 const SAVE_CURRENCY_LIMITS = parseCurrencyLimits(process.env.SAVE_CURRENCY_LIMITS_JSON || '{}');
 
@@ -307,6 +307,7 @@ app.put('/api/save', auth, async (req, res) => {
     await persist();
     return res.status(result.locked ? 423 : 422).json({ error: result.reset ? 'save_reset_after_three_warnings' : result.locked ? 'save_integrity_locked_until_clean_save' : 'save_integrity_warning', warning: result.warnings, maxWarnings: 3, reset: result.reset, locked: Boolean(result.locked), issues });
   }
+  clearSaveIntegrityAfterCleanSave(req.player);
   req.player.save = save;
   req.player.saveUpdatedAt = new Date().toISOString();
   req.player.updatedAt = req.player.saveUpdatedAt;
@@ -418,7 +419,7 @@ app.post('/api/races/:id/finish', auth, async (req, res) => {
   res.json({ ok: true, race: publicRace(race) });
 });
 
-installLegacyCompat({ app, auth, store, persist, crypto, inspectSave: (save) => inspectSave(save, SAVE_CURRENCY_LIMITS), registerSaveViolation });
+installLegacyCompat({ app, auth, store, persist, crypto, inspectSave: (save) => inspectSave(save, SAVE_CURRENCY_LIMITS), registerSaveViolation, clearSaveIntegrityAfterCleanSave });
 
 app.use((err, _req, res, _next) => {
   console.error('API error:', err.message);
