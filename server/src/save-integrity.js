@@ -109,7 +109,7 @@ function resetPlayerGameData({ player, store, now = new Date().toISOString() }) 
     race.roundResults = (race.roundResults || []).filter(result => result.playerId !== player.id);
     if (race.winner?.playerId === player.id) delete race.winner;
   }
-  store.quarantinedSaves = (store.quarantinedSaves || []).filter(item => item.playerId !== player.id);
+  // Keep quarantined snapshots for audit/recovery; reset only active game state.
   return { reset: true, resetAt: now };
 }
 
