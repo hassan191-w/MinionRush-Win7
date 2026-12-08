@@ -134,7 +134,7 @@ function recordTimeAttackRoundFinish(race, result, now = Date.now()) {
   return { round, completed: false, won: false, nextRound: race.currentRound };
 }
 
-function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, registerSaveViolation }) {
+function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, registerSaveViolation, clearSaveIntegrityAfterCleanSave }) {
   const router = require('express').Router();
 
   function bodyObject(req) {
@@ -180,6 +180,7 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
         issues
       });
     }
+    if (clearSaveIntegrityAfterCleanSave) clearSaveIntegrityAfterCleanSave(req.player);
     req.player.save = { ...(req.player.save || {}), legacySync: payload };
     req.player.saveUpdatedAt = new Date().toISOString();
     req.player.updatedAt = req.player.saveUpdatedAt;
