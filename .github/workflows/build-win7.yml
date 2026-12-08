@@ -1,0 +1,48 @@
+name: Build Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2019
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Visual Studio 2019 x64)
+        run: cmake -S . -B build -G "Visual Studio 16 2019" -A x64
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Collect executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          $candidates = @(
+            "build/Release/MRViewer.exe",
+            "build/Release/MinionRushEngine.exe"
+          )
+          foreach ($file in $candidates) {
+            if (Test-Path $file) {
+              Copy-Item $file package/
+            }
+          }
+          if (-not (Get-ChildItem package -Filter *.exe -ErrorAction SilentlyContinue)) {
+            throw "Build completed but no expected EXE was found. Check the CMake target output paths."
+          }
+
+      - name: Upload Windows x64 executables
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinionRush-Win7-x64
+          path: package/*.exe
+          if-no-files-found: error
+          retention-days: 14
