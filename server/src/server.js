@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { installLegacyCompat } = require('./legacy-compat');
+const { installLegacyProtocolObserver } = require('./legacy-protocol-observer');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -27,6 +28,8 @@ app.disable('x-powered-by');
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json({ limit: '256kb' }));
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
+// Optional: log legacy request shape only (never tokens or payload values).
+installLegacyProtocolObserver(app);
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
@@ -106,7 +109,7 @@ function validText(v, max = 32) { return typeof v === 'string' && v.trim().lengt
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'minion-rush-community-api', version: '0.1.0' }));
 
-app.get('/api/auth/discord', (req, res) => {
+app.get('/api/auth/discord', (_req, res) => {
   const { DISCORD_CLIENT_ID, DISCORD_REDIRECT_URI } = process.env;
   if (!DISCORD_CLIENT_ID || !DISCORD_REDIRECT_URI) return res.status(503).json({ error: 'discord_oauth_not_configured' });
   const state = crypto.randomBytes(24).toString('hex');
@@ -184,7 +187,7 @@ app.get('/api/leaderboard', (req, res) => {
   res.json({ entries: rows });
 });
 
-// Race records are a lightweight service foundation. Scores are client-submitted and are NOT anti-cheat verified yet.
+// Community race API. Submitted scores are not independently anti-cheat verified.
 app.post('/api/races', auth, async (req, res) => {
   const name = validText(req.body?.name, 48) ? req.body.name.trim() : 'Quick Race';
   const race = { id: crypto.randomUUID(), name, status: 'open', createdBy: req.player.id, createdAt: new Date().toISOString(), players: [req.player.id], results: [] };
@@ -195,45 +198,31 @@ app.post('/api/races', auth, async (req, res) => {
 });
 function publicRace(race) {
   return {
-    id: race.id,
-    name: race.name,
-    status: race.status,
-    createdAt: race.createdAt,
+    id: race.id, name: race.name, status: race.status, createdAt: race.createdAt,
     playerCount: race.players.length,
     players: race.players.map(id => {
       const player = store.players[id];
       return player ? { id, displayName: player.displayName, avatar: player.avatar || null } : { id, displayName: 'Player', avatar: null };
     }),
-    results: race.results.map(result => ({
-      playerId: result.playerId,
-      displayName: result.displayName,
-      score: result.score,
-      submittedAt: result.submittedAt
-    }))
+    results: race.results.map(result => ({ playerId: result.playerId, displayName: result.displayName, score: result.score, submittedAt: result.submittedAt }))
   };
 }
-
 app.get('/api/races', auth, (req, res) => {
   const status = ['open', 'finished'].includes(req.query.status) ? req.query.status : null;
   const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
-  const races = store.races
-    .filter(race => !status || race.status === status)
-    .slice(0, limit)
-    .map(publicRace);
-  res.json({ races });
+  res.json({ races: store.races.filter(race => !status || race.status === status).slice(0, limit).map(publicRace) });
 });
-
 app.get('/api/races/:id', auth, (req, res) => {
   const race = store.races.find(r => r.id === req.params.id);
   if (!race) return res.status(404).json({ error: 'race_not_found' });
-  res.json({ race });
+  res.json({ race: publicRace(race) });
 });
 app.post('/api/races/:id/join', auth, async (req, res) => {
   const race = store.races.find(r => r.id === req.params.id && r.status === 'open');
   if (!race) return res.status(404).json({ error: 'open_race_not_found' });
   if (!race.players.includes(req.player.id)) race.players.push(req.player.id);
   await persist();
-  res.json({ race });
+  res.json({ race: publicRace(race) });
 });
 app.post('/api/races/:id/finish', auth, async (req, res) => {
   const race = store.races.find(r => r.id === req.params.id && r.status === 'open');
@@ -248,7 +237,7 @@ app.post('/api/races/:id/finish', auth, async (req, res) => {
   req.player.stats.runs += 1;
   req.player.stats.bestScore = Math.max(req.player.stats.bestScore || 0, score);
   await persist();
-  res.json({ ok: true, race });
+  res.json({ ok: true, race: publicRace(race) });
 });
 
 installLegacyCompat({ app, auth, store, persist, crypto });
