@@ -138,6 +138,56 @@ function validText(v, max = 32) { return typeof v === 'string' && v.trim().lengt
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'minion-rush-community-api', version: '0.1.0' }));
 
+// Public service directory for the game client. BASE_URL must be the stable,
+// public HTTPS origin configured by the server operator (not localhost).
+app.get('/api/game/config', (_req, res) => {
+  let origin;
+  try {
+    const parsed = new URL(BASE_URL);
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid_protocol');
+    origin = parsed.origin;
+  } catch {
+    return res.status(503).json({ error: 'public_server_url_not_configured' });
+  }
+
+  const url = (path) => origin + path;
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({
+    service: 'minion-rush-community',
+    api_version: 1,
+    server: { origin, secure: origin.startsWith('https://') },
+    account: {
+      discord_login: url('/api/auth/discord?client=game'),
+      game_ticket_exchange: url('/api/game/session/exchange'),
+      profile: url('/api/me'),
+      logout: url('/api/logout')
+    },
+    cloud_save: {
+      get: url('/api/save'),
+      put: url('/api/save'),
+      available: true
+    },
+    competition: {
+      leaderboard: url('/api/leaderboard'),
+      races: url('/api/races'),
+      time_attack_start: url('/public/api_v10/scripts/time_attack/start_race.php'),
+      time_attack_finish: url('/public/api_v10/scripts/time_attack/end_race.php'),
+      multiplayer_start: url('/public/api_v10/scripts/multiplayer/start_race.php'),
+      multiplayer_finish: url('/public/api_v10/scripts/multiplayer/end_race.php'),
+      available: true,
+      matchmaking: false,
+      score_verification: false
+    },
+    content: {
+      events: { available: false },
+      resources: { available: false },
+      advertising: { available: false }
+    },
+    store: { catalog_display_only: false, purchases_enabled: false },
+    updated_at: new Date().toISOString()
+  });
+});
+
 app.get('/api/auth/discord', (req, res) => {
   const { DISCORD_CLIENT_ID, DISCORD_REDIRECT_URI } = process.env;
   if (!DISCORD_CLIENT_ID || !DISCORD_REDIRECT_URI) return res.status(503).json({ error: 'discord_oauth_not_configured' });
