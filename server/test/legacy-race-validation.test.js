@@ -107,7 +107,7 @@ test('time attack rejects a round finish after 90 seconds', () => {
   const r = startTimeAttackRound({ mode: 'time_attack', currentRound: 1 }, 100000);
   assert.deepEqual(
     recordTimeAttackRoundFinish(r, { playerId: 'player-a', score: 100 }, 190001),
-    { error: 'round_time_expired' }
+    { error: 'round_time_expired', lost: true }
   );
   assert.equal(r.currentRound, 1);
   assert.equal(r.status, 'finished');
