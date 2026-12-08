@@ -44,7 +44,7 @@ function joinLegacyMultiplayerMatch({ races, playerId, input, now = Date.now(), 
     race.status === 'open' &&
     Array.isArray(race.players) &&
     race.players.includes(playerId) &&
-    race.matchmaking?.status === 'waiting'
+    ['waiting', 'ready'].includes(race.matchmaking?.status)
   );
   if (own) return { race: own, matched: false, reused: true };
 
