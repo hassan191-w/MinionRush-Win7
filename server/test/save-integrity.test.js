@@ -64,7 +64,7 @@ test('does not repeatedly quarantine a fresh save after the account reset', () =
 });
 
 test('full reset clears only the selected player game data and preserves account identity', () => {
-  const player = { id: 'p1', displayName: 'Player One', save: { level: 99 }, stats: { runs: 50, bestScore: 9000 }, inventory: { gems: 500 }, eventProgress: { eventA: 4 }, saveIntegrity: { warnings: 2 } };
+  const player = { id: 'p1', displayName: 'Player One', save: { level: 99 }, stats: { runs: 50, bestScore: 9000 }, inventory: { gems: 500 }, eventProgress: { eventA: 4 }, unknownGameField: { legacy: true }, saveIntegrity: { warnings: 2 } };
   const otherPlayer = { id: 'p2', save: { level: 12 } };
   const store = {
     players: { p1: player, p2: otherPlayer },
@@ -80,6 +80,7 @@ test('full reset clears only the selected player game data and preserves account
   assert.deepEqual(player.stats, { runs: 0, bestScore: 0 });
   assert.deepEqual(player.inventory, {});
   assert.deepEqual(player.eventProgress, {});
+  assert.equal(player.unknownGameField, undefined);
   assert.deepEqual(store.leaderboard.map(row => row.playerId), ['p2']);
   assert.deepEqual(store.races[0].players, ['p2']);
   assert.deepEqual(store.races[0].results.map(row => row.playerId), ['p2']);
