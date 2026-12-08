@@ -190,7 +190,8 @@ app.get('/api/game/config', (_req, res) => {
       multiplayer_start: url('/public/api_v10/scripts/multiplayer/start_race.php'),
       multiplayer_finish: url('/public/api_v10/scripts/multiplayer/end_race.php'),
       available: true,
-      matchmaking: false,
+      matchmaking: true,
+      matchmaking_limits: { max_players: 4, queue_window_seconds: 60 },
       score_verification: false
     },
     content: {
