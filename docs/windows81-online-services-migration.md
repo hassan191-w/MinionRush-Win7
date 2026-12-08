@@ -46,6 +46,19 @@ The executable also contains the service hosts `201205igp.gameloft.com`, `gameop
 - Sync identifiers include `sync_key`, `powerups_sync_key`, `gadget_pods_sync_key`, `multiplayer_sync_key`, and operations `powerups_partial_sync`, `powerups_full_sync`, `gadget_pods_partial_sync`, `gadget_pods_full_sync`, `multiplayer_partial_sync`, `multiplayer_full_sync`.
 - Cloud-save worker labels include `GetCloudSaves Thread`, `UploadSaveToDedicated Thread`, `RestoreDedicatedGameSave Thread`; storage identifier `glsl_game_dedicated_slot.dat`.
 
+## Discord game-login bridge added on the integration branch
+
+The backend now has a preliminary browser-to-native handoff:
+
+1. Open `/api/auth/discord?client=game` from the existing game login action.
+2. Complete Discord OAuth in the browser. OAuth state is validated using the HttpOnly state cookie.
+3. The callback creates a random one-time ticket (stored only as a SHA-256 hash) with a two-minute expiry and redirects to `minionrush://auth?ticket=...`.
+4. The native client must POST JSON `{"ticket":"..."}` to `/api/game/session/exchange`.
+5. The exchange consumes the ticket once and returns a random 14-day game bearer token. Only its SHA-256 hash is stored.
+6. The game can use `Authorization: Bearer <token>` on authenticated API requests, including the existing API and legacy compatibility routes.
+
+Configuration: set `GAME_CALLBACK_URI=minionrush://auth` (or the exact registered app protocol). The modified APPX manifest must register the matching protocol name before this flow can return to the app. The client must implement the ticket exchange and securely retain the game token. Neither client integration nor manifest registration is complete yet.
+
 ## Current backend limitations
 
 - Discord OAuth currently creates a browser cookie session named `mr_session`.
