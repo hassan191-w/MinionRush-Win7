@@ -73,4 +73,23 @@ function registerSaveViolation({ player, store, currentSave, issues, now = new D
   return { reset: true, warnings: 3, maxWarnings: 3 };
 }
 
-module.exports = { parseCurrencyLimits, inspectSave, registerSaveViolation };
+
+function resetPlayerGameData({ player, store, now = new Date().toISOString() }) {
+  player.save = {};
+  player.saveUpdatedAt = now;
+  player.stats = { runs: 0, bestScore: 0 };
+  player.inventory = {};
+  player.eventProgress = {};
+  player.saveIntegrity = { warnings: 0, maxWarnings: 3, resetAt: now, resetReason: 'player_requested_full_reset' };
+  store.leaderboard = (store.leaderboard || []).filter(row => row.playerId !== player.id);
+  for (const race of store.races || []) {
+    race.players = (race.players || []).filter(id => id !== player.id);
+    race.results = (race.results || []).filter(result => result.playerId !== player.id);
+    race.roundResults = (race.roundResults || []).filter(result => result.playerId !== player.id);
+    if (race.winner?.playerId === player.id) delete race.winner;
+  }
+  store.quarantinedSaves = (store.quarantinedSaves || []).filter(item => item.playerId !== player.id);
+  return { reset: true, resetAt: now };
+}
+
+module.exports = { parseCurrencyLimits, inspectSave, registerSaveViolation, resetPlayerGameData };
