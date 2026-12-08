@@ -66,12 +66,14 @@ test('legacy matchmaking does not join an expired waiting room', () => {
 
 test('legacy matchmaking never exceeds four players', () => {
   const { races, join } = setup();
-  join('p1');
+  const first = join('p1');
   join('p2');
   join('p3');
   join('p4');
   const fifth = join('p5');
-  assert.equal(races[0].players.length, 4);
+  const fullRoom = races.find(race => race.id === first.race.id);
+  assert.equal(fullRoom.players.length, 4);
+  assert.equal(fullRoom.matchmaking.status, 'ready');
   assert.equal(fifth.race.players.length, 1);
   assert.equal(races.length, 2);
 });
