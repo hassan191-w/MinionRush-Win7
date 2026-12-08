@@ -59,3 +59,12 @@ Important limitation: this is server-receipt order, not independently verified p
 - The quarantine is retained server-side for operator review; this avoids irreversible loss from a false positive. It is not a player-facing restore feature. After the reset, another flagged submission is rejected without repeatedly wiping the new clean save; a clean save submission can start the new game state.
 - This is not yet full anti-cheat. It does not prove that a client is unmodified, verify gameplay, or validate currencies until the exact save paths and legitimate maxima are configured. Server-authoritative economy and event rewards remain future work.
 - Tests cover path configuration, unknown-field non-enforcement, invalid values, warning counts, and third-warning reset behavior.
+
+## Full reset and modified-client notice flow
+
+- Added authenticated `POST /api/game/reset`. It requires the explicit JSON confirmation `{"confirm":"RESET_MY_GAME"}`; without that exact confirmation it does not reset anything.
+- A confirmed reset clears that account's cloud save, game stats, inventory and event progress; removes that account's leaderboard rows and race participation/results; and clears that account's quarantined save copies. The Discord account identity remains intact. Other players are unaffected.
+- The response tells a future native client to fetch fresh starter game data. This backend does not yet host the original game's clean asset bundle, so the actual asset re-download still needs a resource/CDN service and native client integration.
+- The service directory reports `integrity.modified_client_detection: false`. A server cannot reliably determine whether a local EXE or package was modified merely by inspecting a submitted save. Real detection needs a native client check against a project-controlled, signed manifest/hash policy, plus careful handling of unsupported Windows 8.1 APIs. No client-side detector or in-game exit dialog has been implemented yet.
+- Proposed player-facing notice text: “تم اكتشاف مشكلة في سلامة اللعبة. يبدو أن نسخة اللعبة معدّلة أو أن بعض ملفاتها غير معتمدة. يرجى التواصل مع أصحاب السيرفر للحصول على المساعدة. يمكنك إعادة البدء من جديد؛ سيُحذف تقدمك الحالي وتُنزّل بيانات البداية النظيفة.”
+- The native client must show that notice, stop gameplay, and offer a separately confirmed reset action. Do not automatically erase player data solely because a client-reported integrity flag is received.
