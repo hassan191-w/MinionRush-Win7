@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateRaceSubmission, recordRaceFinish } = require('../src/legacy-compat');
+const { validateRaceSubmission, recordRaceFinish, startTimeAttackRound, recordTimeAttackRoundFinish } = require('../src/legacy-compat');
 
 function race(overrides = {}) {
   return {
@@ -70,4 +70,52 @@ test('keeps a one-player race open for its first result and then closes it', () 
   recordRaceFinish(r, { playerId: 'player-a', score: 10, submittedAt: '2026-12-09T10:00:00.000Z' });
   assert.equal(r.status, 'finished');
   assert.equal(r.winner.playerId, 'player-a');
+});
+
+test('time attack starts with a 90-second clock and five rounds', () => {
+  const r = startTimeAttackRound({ mode: 'time_attack', currentRound: 1 }, 100000);
+  assert.equal(r.roundDurationSeconds, 90);
+  assert.equal(r.maxRounds, 5);
+  assert.equal(r.currentRound, 1);
+  assert.equal(Date.parse(r.roundStartedAt), 100000);
+});
+
+test('time attack advances to the next round when the player reaches the finish in time', () => {
+  const r = startTimeAttackRound({ mode: 'time_attack', currentRound: 1 }, 100000);
+  const result = recordTimeAttackRoundFinish(r, { playerId: 'player-a', score: 200 }, 150000);
+  assert.deepEqual(result, { round: 1, completed: false, won: false, nextRound: 2 });
+  assert.equal(r.currentRound, 2);
+  assert.equal(r.status, 'open');
+  assert.equal(Date.parse(r.roundStartedAt), 150000);
+});
+
+test('time attack awards the win only after completing round five', () => {
+  const r = startTimeAttackRound({ mode: 'time_attack', currentRound: 1 }, 100000);
+  for (let round = 1; round <= 5; round++) {
+    const now = Date.parse(r.roundStartedAt) + 89000;
+    const result = recordTimeAttackRoundFinish(r, { playerId: 'player-a', score: round * 100 }, now);
+    assert.equal(result.round, round);
+    assert.equal(result.won, round === 5);
+  }
+  assert.equal(r.currentRound, 5);
+  assert.equal(r.status, 'finished');
+  assert.equal(r.outcome, 'won');
+  assert.equal(r.roundResults.length, 5);
+});
+
+test('time attack rejects a round finish after 90 seconds', () => {
+  const r = startTimeAttackRound({ mode: 'time_attack', currentRound: 1 }, 100000);
+  assert.deepEqual(
+    recordTimeAttackRoundFinish(r, { playerId: 'player-a', score: 100 }, 190001),
+    { error: 'round_time_expired' }
+  );
+  assert.equal(r.currentRound, 1);
+  assert.equal(r.status, 'open');
+});
+
+test('time attack is independent of the regular-race first-finisher winner', () => {
+  const r = startTimeAttackRound({ mode: 'time_attack', currentRound: 1 }, 100000);
+  recordTimeAttackRoundFinish(r, { playerId: 'player-a', score: 100 }, 110000);
+  assert.equal(r.winner, undefined);
+  assert.equal(r.currentRound, 2);
 });
