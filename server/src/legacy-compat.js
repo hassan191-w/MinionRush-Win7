@@ -37,7 +37,8 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
     const bytes = Buffer.byteLength(JSON.stringify(payload));
     if (bytes > 128 * 1024) return res.status(413).json({ success: 0, error: 'sync_payload_too_large' });
     req.player.save = { ...(req.player.save || {}), legacySync: payload };
-    req.player.updatedAt = new Date().toISOString();
+    req.player.saveUpdatedAt = new Date().toISOString();
+    req.player.updatedAt = req.player.saveUpdatedAt;
     await persist();
     return legacyOk(res, { player: publicPlayer(req.player), updated_at: req.player.updatedAt });
   });
