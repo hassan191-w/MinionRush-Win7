@@ -38,7 +38,7 @@ installLegacyProtocolObserver(app);
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
-let store = { players: {}, sessions: {}, gameTokens: {}, gameTickets: {}, races: [], leaderboard: [], quarantinedSaves: [] };
+let store = { players: {}, sessions: {}, gameTokens: {}, gameTickets: {}, races: [], leaderboard: [], events: [], quarantinedSaves: [] };
 let writeQueue = Promise.resolve();
 
 async function loadStore() {
@@ -55,6 +55,7 @@ async function loadStore() {
   store.gameTickets ||= {};
   store.races ||= [];
   store.leaderboard ||= [];
+  store.events ||= [];
   store.quarantinedSaves ||= [];
   pruneSessions();
 }
@@ -192,11 +193,11 @@ app.get('/api/game/config', (_req, res) => {
       score_verification: false
     },
     content: {
-      events: { available: false },
+      events: { list: url('/api/events'), available: true },
       resources: { available: false },
       advertising: { available: false }
     },
-    store: { catalog_display_only: false, purchases_enabled: false },
+    store: { catalog_display_only: true, purchases_enabled: false },
     updated_at: new Date().toISOString()
   });
 });
@@ -326,6 +327,32 @@ app.post('/api/game/reset', auth, async (req, res) => {
     next: 'download_fresh_game_data',
     message: 'Your game progress was reset. The game client must now request the clean starter data and assets.'
   });
+});
+
+// Public event feed. Operators populate store.events in the server data file;
+// the client should treat serverTime as authoritative for event windows.
+app.get('/api/events', (_req, res) => {
+  const now = Date.now();
+  const events = (store.events || []).filter(event => {
+    if (!event || typeof event.id !== 'string' || typeof event.title !== 'string') return false;
+    const end = event.endsAt ? Date.parse(event.endsAt) : NaN;
+    return !Number.isFinite(end) || end > now;
+  }).map(event => {
+    const start = event.startsAt ? Date.parse(event.startsAt) : NaN;
+    const end = event.endsAt ? Date.parse(event.endsAt) : NaN;
+    return {
+      id: event.id,
+      title: event.title,
+      description: typeof event.description === 'string' ? event.description : '',
+      type: typeof event.type === 'string' ? event.type : 'challenge',
+      startsAt: event.startsAt || null,
+      endsAt: event.endsAt || null,
+      status: Number.isFinite(start) && start > now ? 'upcoming' : 'active',
+      rewards: Array.isArray(event.rewards) ? event.rewards : []
+    };
+  });
+  res.set('Cache-Control', 'public, max-age=30');
+  res.json({ events, serverTime: new Date(now).toISOString() });
 });
 
 app.get('/api/leaderboard', (req, res) => {
