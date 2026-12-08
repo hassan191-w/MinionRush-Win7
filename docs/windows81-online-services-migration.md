@@ -61,9 +61,8 @@ Configuration: set `GAME_CALLBACK_URI=minionrush://auth` (or the exact registere
 
 ## Current backend limitations
 
-- Discord OAuth currently creates a browser cookie session named `mr_session`.
-- The game-facing legacy compatibility routes currently require that same cookie. The native game client has not been shown to send it.
-- There is no implemented one-time game-login ticket exchange or native app callback yet.
+- Discord OAuth supports both a web cookie session (`mr_session`) and a preliminary game flow that issues a short-lived one-time ticket, redirects to `minionrush://auth`, and exchanges the ticket for a bearer token.
+- Authenticated API and legacy compatibility routes accept a game bearer token as well as the web cookie. The native APPX still does not implement the callback, ticket exchange, or bearer-token storage/use.
 - The compatibility endpoints currently return a placeholder JSON envelope. The original game's exact form encoding, headers, authentication fields, response envelope, error codes, and TLS behavior are not yet established.
 - Existing legacy inventory, gift, TLE, and awards endpoints intentionally return HTTP 501.
 - Existing race compatibility code is a prototype and does not establish real matchmaking or event semantics.
