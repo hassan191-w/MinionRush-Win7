@@ -360,7 +360,7 @@ app.post('/api/races/:id/finish', auth, async (req, res) => {
   res.json({ ok: true, race: publicRace(race) });
 });
 
-installLegacyCompat({ app, auth, store, persist, crypto });
+installLegacyCompat({ app, auth, store, persist, crypto, inspectSave: (save) => inspectSave(save, SAVE_CURRENCY_LIMITS), registerSaveViolation });
 
 app.use((err, _req, res, _next) => {
   console.error('API error:', err.message);
