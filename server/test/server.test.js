@@ -33,7 +33,8 @@ before(async () => {
       SESSION_SECRET: 'test-only-secret-with-more-than-thirty-two-characters',
       DATA_FILE: path.join(tempDir, 'store.json'),
       COOKIE_SECURE: 'false',
-      LEGACY_PROTOCOL_LOG: 'false'
+      LEGACY_PROTOCOL_LOG: 'false',
+      EVENTS_ADMIN_TOKEN: 'test-event-admin-token-with-more-than-32-characters'
     },
     stdio: ['ignore', 'ignore', 'pipe']
   });
@@ -89,6 +90,59 @@ test('public event feed is available and returns an empty list before events are
   const data = await response.json();
   assert.deepEqual(data.events, []);
   assert.ok(data.serverTime);
+});
+
+test('event administration requires the configured admin token', async () => {
+  const response = await fetch(`${baseUrl}/api/admin/events`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ events: [] })
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'admin_authentication_required');
+});
+
+test('event administration validates and publishes configured events', async () => {
+  const event = {
+    id: 'winter-run',
+    title: 'Winter Run',
+    description: 'Community challenge',
+    type: 'challenge',
+    startsAt: '2030-01-01T00:00:00.000Z',
+    endsAt: '2030-01-08T00:00:00.000Z',
+    rewards: [{ type: 'coins', label: 'Coin reward', amount: 250 }]
+  };
+  const response = await fetch(`${baseUrl}/api/admin/events`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer test-event-admin-token-with-more-than-32-characters'
+    },
+    body: JSON.stringify({ events: [event] })
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, count: 1 });
+  const feed = await fetch(`${baseUrl}/api/events`);
+  const data = await feed.json();
+  assert.equal(data.events.length, 1);
+  assert.equal(data.events[0].id, event.id);
+  assert.equal(data.events[0].rewards[0].amount, 250);
+});
+
+test('event administration rejects duplicate IDs and invalid date windows', async () => {
+  const response = await fetch(`${baseUrl}/api/admin/events`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer test-event-admin-token-with-more-than-32-characters'
+    },
+    body: JSON.stringify({ events: [
+      { id: 'same', title: 'First' },
+      { id: 'same', title: 'Second' }
+    ] })
+  });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'duplicate_event_id');
 });
 
 test('game ticket exchange rejects malformed tickets', async () => {
