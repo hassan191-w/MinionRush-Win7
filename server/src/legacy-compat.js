@@ -111,12 +111,13 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
       const currentSave = req.player.save && typeof req.player.save === 'object' ? req.player.save : {};
       const result = registerSaveViolation({ player: req.player, store, currentSave, issues });
       await persist();
-      return res.status(422).json({
+      return res.status(result.locked ? 423 : 422).json({
         success: 0,
-        error: result.reset ? 'save_reset_after_three_warnings' : 'save_integrity_warning',
+        error: result.reset ? 'save_reset_after_three_warnings' : result.locked ? 'save_integrity_locked_until_clean_save' : 'save_integrity_warning',
         warning: result.warnings,
         max_warnings: 3,
         reset: result.reset,
+        locked: Boolean(result.locked),
         issues
       });
     }
