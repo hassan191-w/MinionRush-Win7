@@ -100,3 +100,29 @@ Configuration: set `GAME_CALLBACK_URI=minionrush://auth` (or the exact registere
 - Do not modify purchase metadata or implement free/unauthorized purchases.
 - Do not claim compatibility until an end-to-end test passes.
 - Keep all secrets in environment variables; never commit `.env`, OAuth secrets, cookies, or player saves.
+
+
+## Owned-server service directory (added)
+
+The backend now exposes `GET /api/game/config`. It publishes the configured public origin and concrete URLs for the account, game-ticket exchange, cloud-save, leaderboard, regular-race, and time-attack routes. It also explicitly marks matchmaking, score verification, events, resource hosting, and advertising as unavailable until those services are implemented and tested. This endpoint is a service directory; it does not automatically rewrite the APPX executable or make the original client consume these URLs.
+
+### Hosting address
+
+The current development arrangement previously used the Termux API at `http://127.0.0.1:3000` with a Cloudflare Quick Tunnel. A `trycloudflare.com` Quick Tunnel hostname is temporary and is not a production server address. For a stable owned endpoint, use a domain controlled by the project and a named Cloudflare Tunnel (or a VPS with HTTPS), then set:
+
+- `BASE_URL=https://<your-owned-domain>`
+- `COOKIE_SECURE=true`
+- `NODE_ENV=production`
+- `SESSION_SECRET` to a newly generated random secret of at least 32 characters
+- Discord application's OAuth redirect URL to `https://<your-owned-domain>/api/auth/discord/callback`
+- `DISCORD_REDIRECT_URI` to that exact same callback URL
+
+Keep `.env` private and never commit it. The phone can remain the origin server for testing, but it must stay powered, connected, and running; a named tunnel gives a stable hostname but does not make the phone itself highly available. For a public always-on service, deploy the backend and persistent database to an always-on host.
+
+### Current service status
+
+- Implemented API routes are published by `/api/game/config`.
+- The Windows 8.1 APPX has not yet been changed to fetch this directory or use the returned URLs.
+- The legacy client request format and response envelope are not yet verified, so the listed legacy paths are provisional compatibility endpoints.
+- Events, resource/CDN delivery, ad serving, and real matchmaking are still unavailable; the directory reports them as such rather than pretending they work.
+- The JSON file store is development-grade. Use durable database storage and backups before inviting real players.
