@@ -110,7 +110,8 @@ test('time attack rejects a round finish after 90 seconds', () => {
     { error: 'round_time_expired' }
   );
   assert.equal(r.currentRound, 1);
-  assert.equal(r.status, 'open');
+  assert.equal(r.status, 'finished');
+  assert.equal(r.outcome, 'lost');
 });
 
 test('time attack is independent of the regular-race first-finisher winner', () => {
