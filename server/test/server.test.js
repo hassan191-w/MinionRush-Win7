@@ -73,6 +73,24 @@ test('health endpoint reports the community API', async () => {
   assert.equal(data.service, 'minion-rush-community-api');
 });
 
+test('public config advertises the event feed and display-only store', async () => {
+  const response = await fetch(`${baseUrl}/api/game/config`);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.content.events.available, true);
+  assert.equal(data.content.events.list, `${baseUrl}/api/events`);
+  assert.equal(data.store.catalog_display_only, true);
+  assert.equal(data.store.purchases_enabled, false);
+});
+
+test('public event feed is available and returns an empty list before events are configured', async () => {
+  const response = await fetch(`${baseUrl}/api/events`);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.events, []);
+  assert.ok(data.serverTime);
+});
+
 test('game ticket exchange rejects malformed tickets', async () => {
   const response = await fetch(`${baseUrl}/api/game/session/exchange`, {
     method: 'POST',
