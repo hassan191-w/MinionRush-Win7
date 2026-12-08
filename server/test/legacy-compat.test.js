@@ -77,3 +77,14 @@ test('legacy matchmaking never exceeds four players', () => {
   assert.equal(fifth.race.players.length, 1);
   assert.equal(races.length, 2);
 });
+
+test('an expired player retry opens a fresh matchmaking room', () => {
+  const { races, join } = setup();
+  const first = join('p1', {}, 1_800_000_000_000);
+  const retry = join('p1', {}, 1_800_000_061_000);
+  assert.notEqual(retry.race.id, first.race.id);
+  assert.equal(first.race.matchmaking.status, 'expired');
+  assert.equal(retry.race.matchmaking.status, 'waiting');
+  assert.equal(retry.race.players.length, 1);
+  assert.equal(races.length, 2);
+});
