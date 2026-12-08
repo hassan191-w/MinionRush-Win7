@@ -32,6 +32,44 @@ function recordRaceFinish(race, result) {
   return recorded;
 }
 
+function startTimeAttackRound(race, now = Date.now()) {
+  race.currentRound = race.currentRound || 1;
+  race.maxRounds = 5;
+  race.roundDurationSeconds = 90;
+  race.roundStartedAt = new Date(now).toISOString();
+  race.status = 'open';
+  return race;
+}
+
+function recordTimeAttackRoundFinish(race, result, now = Date.now()) {
+  const startedAt = Date.parse(race.roundStartedAt);
+  const elapsedMs = now - startedAt;
+  if (!Number.isFinite(startedAt) || elapsedMs < 0) return { error: 'invalid_round_clock' };
+  if (elapsedMs > 90000) return { error: 'round_time_expired' };
+
+  race.roundResults ||= [];
+  const round = race.currentRound || 1;
+  race.roundResults.push({
+    round,
+    playerId: result.playerId,
+    score: result.score,
+    elapsedMs,
+    finishedAt: new Date(now).toISOString()
+  });
+
+  if (round >= 5) {
+    race.currentRound = 5;
+    race.status = 'finished';
+    race.outcome = 'won';
+    race.wonAt = new Date(now).toISOString();
+    return { round, completed: true, won: true };
+  }
+
+  race.currentRound = round + 1;
+  startTimeAttackRound(race, now);
+  return { round, completed: false, won: false, nextRound: race.currentRound };
+}
+
 function installLegacyCompat({ app, auth, store, persist, crypto }) {
   const router = require('express').Router();
 
@@ -140,15 +178,20 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
 
   // Time-attack records share the same storage model but remain distinguishable.
   router.post('/public/api_v10/scripts/time_attack/start_race.php', auth, async (req, res) => {
-    const race = {
+    const race = startTimeAttackRound({
       id: crypto.randomUUID(), name: 'Time Attack', mode: 'time_attack',
       status: 'open', createdBy: req.player.id, createdAt: new Date().toISOString(),
-      players: [req.player.id], results: [], legacy: bodyObject(req)
-    };
+      players: [req.player.id], results: [], roundResults: [], legacy: bodyObject(req)
+    });
     store.races.unshift(race);
     store.races = store.races.slice(0, 500);
     await persist();
-    return legacyOk(res, { race_id: race.id, client_race_id: race.id });
+    return legacyOk(res, {
+      race_id: race.id, client_race_id: race.id,
+      round: race.currentRound, max_rounds: race.maxRounds,
+      round_duration_seconds: race.roundDurationSeconds,
+      round_started_at: race.roundStartedAt
+    });
   });
 
   router.post('/public/api_v10/scripts/time_attack/end_race.php', auth, async (req, res) => {
@@ -156,18 +199,36 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
     const raceId = String(input.client_race_id || input.race_id || '');
     const race = store.races.find(item => item.id === raceId && item.mode === 'time_attack');
     if (!race) return res.status(404).json({ success: 0, error: 'time_attack_not_found' });
+    if (race.status !== 'open') return res.status(409).json({ success: 0, error: 'time_attack_not_open' });
+    if (!race.players.includes(req.player.id)) return res.status(403).json({ success: 0, error: 'player_not_in_time_attack' });
     const score = Number(input.new_score ?? input.score);
-    const validationError = validateRaceSubmission(race, req.player.id, score);
-    if (validationError) {
-      const status = validationError === 'player_not_in_race' ? 403
-        : validationError === 'invalid_score' ? 400 : 409;
-      return res.status(status).json({ success: 0, error: validationError });
+    if (!Number.isSafeInteger(score) || score < 0 || score > 100000000) {
+      return res.status(400).json({ success: 0, error: 'invalid_score' });
     }
-    race.status = 'finished';
-    race.results.push({ playerId: req.player.id, displayName: req.player.displayName || 'Player', score, submittedAt: new Date().toISOString() });
-    store.leaderboard.push({ playerId: req.player.id, displayName: req.player.displayName || 'Player', score, raceId: race.id, submittedAt: new Date().toISOString() });
+    const progress = recordTimeAttackRoundFinish(race, {
+      playerId: req.player.id, score
+    });
+    if (progress.error) {
+      const status = progress.error === 'round_time_expired' ? 409 : 400;
+      return res.status(status).json({ success: 0, error: progress.error, round: race.currentRound });
+    }
+    const submittedAt = new Date().toISOString();
+    race.results.push({
+      playerId: req.player.id, displayName: req.player.displayName || 'Player',
+      score, round: progress.round, submittedAt
+    });
+    store.leaderboard.push({
+      playerId: req.player.id, displayName: req.player.displayName || 'Player',
+      score, raceId: race.id, round: progress.round, submittedAt
+    });
     await persist();
-    return legacyOk(res, { race_id: race.id, score });
+    return legacyOk(res, {
+      race_id: race.id, score, round_completed: progress.round,
+      current_round: race.currentRound, max_rounds: race.maxRounds,
+      round_duration_seconds: race.roundDurationSeconds,
+      next_round: progress.nextRound ?? null,
+      won: progress.won, status: race.status
+    });
   });
 
   // Leaderboard score posts used by several legacy game modes.
@@ -216,4 +277,4 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
   app.use(router);
 }
 
-module.exports = { installLegacyCompat, validateRaceSubmission, recordRaceFinish };
+module.exports = { installLegacyCompat, validateRaceSubmission, recordRaceFinish, startTimeAttackRound, recordTimeAttackRoundFinish };
