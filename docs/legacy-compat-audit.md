@@ -50,3 +50,12 @@ These checks harden the community server but do not establish compatibility with
 The legacy multiplayer finish handler now assigns a monotonically increasing `finishOrder` based on the order in which the server accepts each participant's finish request. The first accepted finisher is stored in `race.winner` and is never replaced by a later participant, even if that later participant submits a higher score. Later registered participants may still submit their finish result while the race is in the `finishing` state; the race becomes `finished` after all registered participants have submitted.
 
 Important limitation: this is server-receipt order, not independently verified physical finish-line timing. A delayed network request could arrive after another player's request even if the client crossed earlier. The current legacy start route also creates a race with only its creator; a verified legacy matchmaking/join protocol is still needed before this can be considered working multiplayer in the original Windows 8.1 game. Client-submitted scores remain unverified.
+
+## Save integrity policy added
+
+- Both the community `PUT /api/save` route and legacy `general/sync_all.php` route now pass submitted saves through a configurable server-side currency validator.
+- Configure exact, verified dotted save paths and legitimate maximum values in `SAVE_CURRENCY_LIMITS_JSON`. The default is empty by design: no currency names or legitimate maxima have been confirmed from the proprietary save schema, so the server must not guess.
+- A confirmed configured-path violation is rejected and increments the account warning counter. The first two violations return a warning; the third quarantines the previous server save and gives the player an empty save. The quarantined copy is not exposed through player APIs.
+- The quarantine is retained server-side for operator review; this avoids irreversible loss from a false positive. It is not a player-facing restore feature.
+- This is not yet full anti-cheat. It does not prove that a client is unmodified, verify gameplay, or validate currencies until the exact save paths and legitimate maxima are configured. Server-authoritative economy and event rewards remain future work.
+- Tests cover path configuration, unknown-field non-enforcement, invalid values, warning counts, and third-warning reset behavior.
