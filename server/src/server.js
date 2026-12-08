@@ -169,16 +169,21 @@ app.post('/api/logout', auth, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/save', auth, (req, res) => res.json({ save: req.player.save || {}, updatedAt: req.player.updatedAt }));
+app.get('/api/save', auth, (req, res) => {
+  const save = req.player.save && typeof req.player.save === 'object' ? req.player.save : {};
+  const hasSave = Object.keys(save).length > 0;
+  res.json({ hasSave, save: hasSave ? save : null, updatedAt: req.player.saveUpdatedAt || null });
+});
 app.put('/api/save', auth, async (req, res) => {
   const save = req.body && req.body.save;
   if (!save || typeof save !== 'object' || Array.isArray(save) || Buffer.byteLength(JSON.stringify(save)) > 128 * 1024) {
     return res.status(400).json({ error: 'invalid_save', maxBytes: 131072 });
   }
   req.player.save = save;
-  req.player.updatedAt = new Date().toISOString();
+  req.player.saveUpdatedAt = new Date().toISOString();
+  req.player.updatedAt = req.player.saveUpdatedAt;
   await persist();
-  res.json({ ok: true, updatedAt: req.player.updatedAt });
+  res.json({ ok: true, hasSave: true, updatedAt: req.player.saveUpdatedAt });
 });
 
 app.get('/api/leaderboard', (req, res) => {
