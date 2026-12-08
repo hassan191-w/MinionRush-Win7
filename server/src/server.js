@@ -297,7 +297,7 @@ app.put('/api/save', auth, async (req, res) => {
     const currentSave = req.player.save && typeof req.player.save === 'object' ? req.player.save : {};
     const result = registerSaveViolation({ player: req.player, store, currentSave, issues });
     await persist();
-    return res.status(422).json({ error: result.reset ? 'save_reset_after_three_warnings' : 'save_integrity_warning', warning: result.warnings, maxWarnings: 3, reset: result.reset, issues });
+    return res.status(result.locked ? 423 : 422).json({ error: result.reset ? 'save_reset_after_three_warnings' : result.locked ? 'save_integrity_locked_until_clean_save' : 'save_integrity_warning', warning: result.warnings, maxWarnings: 3, reset: result.reset, locked: Boolean(result.locked), issues });
   }
   req.player.save = save;
   req.player.saveUpdatedAt = new Date().toISOString();
