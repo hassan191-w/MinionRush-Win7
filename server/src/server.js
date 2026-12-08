@@ -8,6 +8,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { installLegacyCompat } = require('./legacy-compat');
 const { installLegacyProtocolObserver } = require('./legacy-protocol-observer');
+const { parseCurrencyLimits, inspectSave, registerSaveViolation } = require('./save-integrity');
+const SAVE_CURRENCY_LIMITS = parseCurrencyLimits(process.env.SAVE_CURRENCY_LIMITS_JSON || '{}');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -36,7 +38,7 @@ installLegacyProtocolObserver(app);
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
-let store = { players: {}, sessions: {}, gameTokens: {}, gameTickets: {}, races: [], leaderboard: [] };
+let store = { players: {}, sessions: {}, gameTokens: {}, gameTickets: {}, races: [], leaderboard: [], quarantinedSaves: [] };
 let writeQueue = Promise.resolve();
 
 async function loadStore() {
@@ -53,6 +55,7 @@ async function loadStore() {
   store.gameTickets ||= {};
   store.races ||= [];
   store.leaderboard ||= [];
+  store.quarantinedSaves ||= [];
   pruneSessions();
 }
 function persist() {
@@ -277,18 +280,25 @@ app.post('/api/logout', auth, async (req, res) => {
 app.get('/api/save', auth, (req, res) => {
   const save = req.player.save && typeof req.player.save === 'object' ? req.player.save : {};
   const hasSave = Object.keys(save).length > 0;
-  res.json({ hasSave, save: hasSave ? save : null, updatedAt: req.player.saveUpdatedAt || null });
+  res.json({ hasSave, save: hasSave ? save : null, updatedAt: req.player.saveUpdatedAt || null, integrity: { warnings: req.player.saveIntegrity?.warnings || 0, maxWarnings: 3, resetAt: req.player.saveIntegrity?.resetAt || null } });
 });
 app.put('/api/save', auth, async (req, res) => {
   const save = req.body && req.body.save;
   if (!save || typeof save !== 'object' || Array.isArray(save) || Buffer.byteLength(JSON.stringify(save)) > 128 * 1024) {
     return res.status(400).json({ error: 'invalid_save', maxBytes: 131072 });
   }
+  const issues = inspectSave(save, SAVE_CURRENCY_LIMITS);
+  if (issues.length) {
+    const currentSave = req.player.save && typeof req.player.save === 'object' ? req.player.save : {};
+    const result = registerSaveViolation({ player: req.player, store, currentSave, issues });
+    await persist();
+    return res.status(422).json({ error: result.reset ? 'save_reset_after_three_warnings' : 'save_integrity_warning', warning: result.warnings, maxWarnings: 3, reset: result.reset, issues });
+  }
   req.player.save = save;
   req.player.saveUpdatedAt = new Date().toISOString();
   req.player.updatedAt = req.player.saveUpdatedAt;
   await persist();
-  res.json({ ok: true, hasSave: true, updatedAt: req.player.saveUpdatedAt });
+  res.json({ ok: true, hasSave: true, updatedAt: req.player.saveUpdatedAt, integrity: { warnings: req.player.saveIntegrity?.warnings || 0, maxWarnings: 3 } });
 });
 
 app.get('/api/leaderboard', (req, res) => {
