@@ -32,3 +32,15 @@ All these routes require the server's cookie session or game bearer token.
 - Server-side score validation before publishing competitive leaderboard results.
 
 Until these checks pass, describe the endpoints as preliminary compatibility scaffolding, not working original-game online services.
+
+## Follow-up fixes committed
+
+The current branch now also:
+- Rejects multiplayer finish requests from users not listed in the race.
+- Rejects results after a race is closed.
+- Rejects duplicate submissions and scores outside the accepted integer range.
+- Applies the same participant/state/duplicate/score checks to time-attack submissions.
+- Includes focused Node.js unit tests for the shared validation helper.
+- Adds a GitHub Actions workflow to run `npm ci` and `npm test` on Node.js 20.
+
+These checks harden the community server but do not establish compatibility with the original game protocol or anti-cheat verification.
