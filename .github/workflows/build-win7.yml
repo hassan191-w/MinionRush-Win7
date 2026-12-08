@@ -27,6 +27,9 @@ jobs:
           if (-not (Test-Path "CMakeLists.txt")) {
             throw "The archive was expanded, but CMakeLists.txt is missing."
           }
+          if (-not (Test-Path "aux_plane10m.pig")) {
+            throw "The bundled sample PIG file is missing."
+          }
 
       - name: Configure CMake (Visual Studio 2022 x64)
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -37,7 +40,7 @@ jobs:
       - name: Run portable PIG unit test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Collect executables
+      - name: Collect executables and sample data
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package | Out-Null
@@ -52,14 +55,52 @@ jobs:
               Copy-Item $file package/
             }
           }
+          Copy-Item "aux_plane10m.pig" "package/aux_plane10m.pig"
+          @'
+          @echo off
+          cd /d "%~dp0"
+          MRViewer.exe "%~dp0aux_plane10m.pig"
+          if errorlevel 1 echo Viewer returned an error.
+          pause
+          '@ | Set-Content -Encoding ASCII "package/RunSampleViewer.bat"
+          @'
+          @echo off
+          cd /d "%~dp0"
+          MRPigTest.exe "%~dp0"
+          echo.
+          echo Test finished.
+          pause
+          '@ | Set-Content -Encoding ASCII "package/RunSampleTest.bat"
+          @'
+          @echo off
+          cd /d "%~dp0"
+          if not exist extracted mkdir extracted
+          MRPigExtract.exe "%~dp0aux_plane10m.pig" "%~dp0extracted" --obj
+          echo.
+          echo OBJ export finished. Check the extracted folder.
+          pause
+          '@ | Set-Content -Encoding ASCII "package/ExtractSampleOBJ.bat"
+          @'
+          MINION RUSH - WINDOWS x64 SAMPLE PACKAGE
+
+          Keep all files in this folder together.
+
+          1) Double-click RunSampleViewer.bat to open the bundled sample PIG model.
+          2) Double-click RunSampleTest.bat to validate the bundled PIG data.
+          3) Double-click ExtractSampleOBJ.bat to export the sample mesh as OBJ.
+
+          aux_plane10m.pig is a small technical sample, not a complete game level.
+          This package does not yet contain the original 518 game PIG models,
+          full textures, character rig data, or a playable Minion Rush game.
+          '@ | Set-Content -Encoding ASCII "package/READ_ME_FIRST.txt"
           if (-not (Get-ChildItem package -Filter *.exe -ErrorAction SilentlyContinue)) {
             throw "Build completed but no expected EXE was found. Check the CMake target output paths."
           }
 
-      - name: Upload Windows x64 executables
+      - name: Upload Windows x64 sample package
         uses: actions/upload-artifact@v4
         with:
-          name: MinionRush-Win7-x64
-          path: package/*.exe
+          name: MinionRush-Win7-x64-Sample
+          path: package/*
           if-no-files-found: error
           retention-days: 14
