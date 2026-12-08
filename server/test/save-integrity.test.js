@@ -50,3 +50,15 @@ test('third confirmed violation quarantines the old save and starts a clean save
   assert.equal(store.quarantinedSaves.length, 1);
   assert.deepEqual(store.quarantinedSaves[0].save, { progress: 12 });
 });
+
+test('does not repeatedly quarantine a fresh save after the account reset', () => {
+  const player = { id: 'p2', save: { progress: 1 } };
+  const store = { quarantinedSaves: [] };
+  const issues = [{ path: 'wallet.coins', code: 'currency_limit_exceeded', maximum: 1000 }];
+  for (let i = 0; i < 3; i++) registerSaveViolation({ player, store, currentSave: { progress: 1 }, issues });
+  player.save = { progress: 0 };
+  const result = registerSaveViolation({ player, store, currentSave: player.save, issues });
+  assert.deepEqual(result, { reset: false, locked: true, warnings: 3, maxWarnings: 3 });
+  assert.deepEqual(player.save, { progress: 0 });
+  assert.equal(store.quarantinedSaves.length, 1);
+});
