@@ -75,7 +75,7 @@ function recordTimeAttackRoundFinish(race, result, now = Date.now()) {
   return { round, completed: false, won: false, nextRound: race.currentRound };
 }
 
-function installLegacyCompat({ app, auth, store, persist, crypto }) {
+function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, registerSaveViolation }) {
   const router = require('express').Router();
 
   function bodyObject(req) {
@@ -106,6 +106,20 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
     if (!Object.keys(payload).length) return res.status(400).json({ success: 0, error: 'empty_sync_payload' });
     const bytes = Buffer.byteLength(JSON.stringify(payload));
     if (bytes > 128 * 1024) return res.status(413).json({ success: 0, error: 'sync_payload_too_large' });
+    const issues = inspectSave(payload);
+    if (issues.length) {
+      const currentSave = req.player.save && typeof req.player.save === 'object' ? req.player.save : {};
+      const result = registerSaveViolation({ player: req.player, store, currentSave, issues });
+      await persist();
+      return res.status(422).json({
+        success: 0,
+        error: result.reset ? 'save_reset_after_three_warnings' : 'save_integrity_warning',
+        warning: result.warnings,
+        max_warnings: 3,
+        reset: result.reset,
+        issues
+      });
+    }
     req.player.save = { ...(req.player.save || {}), legacySync: payload };
     req.player.saveUpdatedAt = new Date().toISOString();
     req.player.updatedAt = req.player.saveUpdatedAt;
