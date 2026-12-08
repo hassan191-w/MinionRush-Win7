@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseCurrencyLimits, inspectSave, registerSaveViolation, resetPlayerGameData } = require('../src/save-integrity');
+const { parseCurrencyLimits, inspectSave, registerSaveViolation, clearSaveIntegrityAfterCleanSave, resetPlayerGameData } = require('../src/save-integrity');
 
 test('requires explicit known currency paths and safe maximums', () => {
   assert.deepEqual(parseCurrencyLimits('{"wallet.coins":1000}'), { 'wallet.coins': 1000 });
@@ -63,6 +63,25 @@ test('does not repeatedly quarantine a fresh save after the account reset', () =
   assert.equal(store.quarantinedSaves.length, 1);
 });
 
+
+test('a clean save unlocks a reset account while preserving the quarantine snapshot', () => {
+  const player = { id: 'p1', saveIntegrity: {
+    warnings: 3, resetAt: '2026-12-09T00:00:00.000Z',
+    resetReason: 'three_save_integrity_warnings'
+  } };
+  clearSaveIntegrityAfterCleanSave(player, '2026-12-09T00:05:00.000Z');
+  assert.equal(player.saveIntegrity.warnings, 0);
+  assert.equal(player.saveIntegrity.resetAt, null);
+  assert.equal(player.saveIntegrity.lastResetAt, '2026-12-09T00:00:00.000Z');
+  assert.equal(player.saveIntegrity.lastCleanSaveAt, '2026-12-09T00:05:00.000Z');
+});
+
+test('clean saves before the third warning do not erase warning history', () => {
+  const player = { id: 'p1', saveIntegrity: { warnings: 2, resetAt: null } };
+  clearSaveIntegrityAfterCleanSave(player, '2026-12-09T00:05:00.000Z');
+  assert.equal(player.saveIntegrity.warnings, 2);
+});
+
 test('full reset clears only the selected player game data and preserves account identity', () => {
   const player = { id: 'p1', displayName: 'Player One', save: { level: 99 }, stats: { runs: 50, bestScore: 9000 }, inventory: { gems: 500 }, eventProgress: { eventA: 4 }, unknownGameField: { legacy: true }, saveIntegrity: { warnings: 2 } };
   const otherPlayer = { id: 'p2', save: { level: 12 } };
@@ -84,6 +103,6 @@ test('full reset clears only the selected player game data and preserves account
   assert.deepEqual(store.leaderboard.map(row => row.playerId), ['p2']);
   assert.deepEqual(store.races[0].players, ['p2']);
   assert.deepEqual(store.races[0].results.map(row => row.playerId), ['p2']);
-  assert.deepEqual(store.quarantinedSaves.map(row => row.playerId), ['p2']);
+  assert.deepEqual(store.quarantinedSaves.map(row => row.playerId), ['p1', 'p2']);
   assert.deepEqual(otherPlayer.save, { level: 12 });
 });
