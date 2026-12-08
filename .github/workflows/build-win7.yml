@@ -13,8 +13,20 @@ jobs:
     runs-on: windows-2019
     timeout-minutes: 30
     steps:
-      - name: Check out source
+      - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Expand v8 source archive
+        shell: pwsh
+        run: |
+          $archive = "MinionRush_Win7_Engine_Starter_v8.zip"
+          if (-not (Test-Path $archive)) {
+            throw "Missing $archive. Upload the v8 ZIP to the repository root, then run this workflow again."
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath . -Force
+          if (-not (Test-Path "CMakeLists.txt")) {
+            throw "The archive was expanded, but CMakeLists.txt is missing."
+          }
 
       - name: Configure CMake (Visual Studio 2019 x64)
         run: cmake -S . -B build -G "Visual Studio 16 2019" -A x64
@@ -22,13 +34,18 @@ jobs:
       - name: Build Release
         run: cmake --build build --config Release --parallel
 
+      - name: Run portable PIG unit test
+        run: ctest --test-dir build -C Release --output-on-failure
+
       - name: Collect executables
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package | Out-Null
           $candidates = @(
             "build/Release/MRViewer.exe",
-            "build/Release/MinionRushEngine.exe"
+            "build/Release/MinionRushEngine.exe",
+            "build/Release/MRPigTest.exe",
+            "build/Release/MRPigExtract.exe"
           )
           foreach ($file in $candidates) {
             if (Test-Path $file) {
