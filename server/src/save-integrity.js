@@ -45,6 +45,9 @@ function inspectSave(save, currencyLimits = {}) {
 
 function registerSaveViolation({ player, store, currentSave, issues, now = new Date().toISOString() }) {
   player.saveIntegrity ||= { warnings: 0, resetAt: null };
+  if (player.saveIntegrity.resetAt) {
+    return { reset: false, locked: true, warnings: 3, maxWarnings: 3 };
+  }
   player.saveIntegrity.warnings += 1;
   player.saveIntegrity.lastWarningAt = now;
   player.saveIntegrity.lastIssueCodes = [...new Set(issues.map(issue => issue.code))];
