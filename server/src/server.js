@@ -8,7 +8,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { installLegacyCompat } = require('./legacy-compat');
 const { installLegacyProtocolObserver } = require('./legacy-protocol-observer');
-const { parseCurrencyLimits, inspectSave, registerSaveViolation } = require('./save-integrity');
+const { parseCurrencyLimits, inspectSave, registerSaveViolation, resetPlayerGameData } = require('./save-integrity');
 const SAVE_CURRENCY_LIMITS = parseCurrencyLimits(process.env.SAVE_CURRENCY_LIMITS_JSON || '{}');
 
 const app = express();
@@ -168,6 +168,7 @@ app.get('/api/game/config', (_req, res) => {
     cloud_save: {
       get: url('/api/save'),
       put: url('/api/save'),
+      reset: url('/api/game/reset'),
       available: true,
       integrity: {
         warning_limit: 3,
@@ -304,6 +305,23 @@ app.put('/api/save', auth, async (req, res) => {
   req.player.updatedAt = req.player.saveUpdatedAt;
   await persist();
   res.json({ ok: true, hasSave: true, updatedAt: req.player.saveUpdatedAt, integrity: { warnings: req.player.saveIntegrity?.warnings || 0, maxWarnings: 3 } });
+});
+
+
+app.post('/api/game/reset', auth, async (req, res) => {
+  if (req.body?.confirm !== 'RESET_MY_GAME') {
+    return res.status(400).json({ error: 'explicit_confirmation_required', required: 'RESET_MY_GAME' });
+  }
+  const result = resetPlayerGameData({ player: req.player, store });
+  await persist();
+  res.json({
+    ok: true,
+    ...result,
+    account_preserved: true,
+    fresh_start: true,
+    next: 'download_fresh_game_data',
+    message: 'Your game progress was reset. The game client must now request the clean starter data and assets.'
+  });
 });
 
 app.get('/api/leaderboard', (req, res) => {
