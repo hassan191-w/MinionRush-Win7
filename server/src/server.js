@@ -165,6 +165,10 @@ app.get('/api/game/config', (_req, res) => {
       profile: url('/api/me'),
       logout: url('/api/logout')
     },
+    integrity: {
+      modified_client_detection: false,
+      note: 'Requires a signed client-side integrity check; the server cannot prove a local EXE is modified from save data alone.'
+    },
     cloud_save: {
       get: url('/api/save'),
       put: url('/api/save'),
