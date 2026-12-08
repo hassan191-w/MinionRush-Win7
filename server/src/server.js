@@ -191,6 +191,36 @@ app.post('/api/races', auth, async (req, res) => {
   await persist();
   res.status(201).json({ race });
 });
+function publicRace(race) {
+  return {
+    id: race.id,
+    name: race.name,
+    status: race.status,
+    createdAt: race.createdAt,
+    playerCount: race.players.length,
+    players: race.players.map(id => {
+      const player = store.players[id];
+      return player ? { id, displayName: player.displayName, avatar: player.avatar || null } : { id, displayName: 'Player', avatar: null };
+    }),
+    results: race.results.map(result => ({
+      playerId: result.playerId,
+      displayName: result.displayName,
+      score: result.score,
+      submittedAt: result.submittedAt
+    }))
+  };
+}
+
+app.get('/api/races', auth, (req, res) => {
+  const status = ['open', 'finished'].includes(req.query.status) ? req.query.status : null;
+  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+  const races = store.races
+    .filter(race => !status || race.status === status)
+    .slice(0, limit)
+    .map(publicRace);
+  res.json({ races });
+});
+
 app.get('/api/races/:id', auth, (req, res) => {
   const race = store.races.find(r => r.id === req.params.id);
   if (!race) return res.status(404).json({ error: 'race_not_found' });
