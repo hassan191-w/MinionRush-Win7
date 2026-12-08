@@ -72,11 +72,19 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
   router.post('/public/api_v10/scripts/multiplayer/end_race.php', auth, async (req, res) => {
     const input = bodyObject(req);
     const raceId = String(input.client_race_id || input.race_id || '');
-    const race = store.races.find(item => item.id === raceId);
-    const score = asInt(input.new_score, asInt(input.position_score) + asInt(input.streak_score));
+    const race = store.races.find(item => item.id === raceId && item.mode !== 'time_attack');
+    const scoreValue = input.new_score ?? (Number(input.position_score) + Number(input.streak_score));
+    const score = Number(scoreValue);
     if (!race) return res.status(404).json({ success: 0, error: 'race_not_found' });
-    if (!race.players.includes(req.player.id)) race.players.push(req.player.id);
-    if (!race.results.some(result => result.playerId === req.player.id)) {
+    if (race.status !== 'open') return res.status(409).json({ success: 0, error: 'race_not_open' });
+    if (!race.players.includes(req.player.id)) return res.status(403).json({ success: 0, error: 'player_not_in_race' });
+    if (!Number.isSafeInteger(score) || score < 0 || score > 100000000) {
+      return res.status(400).json({ success: 0, error: 'invalid_score' });
+    }
+    if (race.results.some(result => result.playerId === req.player.id)) {
+      return res.status(409).json({ success: 0, error: 'result_already_submitted' });
+    }
+    {
       race.results.push({
         playerId: req.player.id,
         displayName: req.player.displayName || 'Player',
@@ -101,7 +109,7 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
       req.player.stats.runs += 1;
       req.player.stats.bestScore = Math.max(req.player.stats.bestScore || 0, score);
     }
-    race.status = 'finished';
+    if (race.results.length >= race.players.length) race.status = 'finished';
     await persist();
     return legacyOk(res, { race_id: race.id, score, race });
   });
@@ -124,7 +132,15 @@ function installLegacyCompat({ app, auth, store, persist, crypto }) {
     const raceId = String(input.client_race_id || input.race_id || '');
     const race = store.races.find(item => item.id === raceId && item.mode === 'time_attack');
     if (!race) return res.status(404).json({ success: 0, error: 'time_attack_not_found' });
-    const score = asInt(input.new_score, asInt(input.score));
+    if (race.status !== 'open') return res.status(409).json({ success: 0, error: 'race_not_open' });
+    if (!race.players.includes(req.player.id)) return res.status(403).json({ success: 0, error: 'player_not_in_race' });
+    if (race.results.some(result => result.playerId === req.player.id)) {
+      return res.status(409).json({ success: 0, error: 'result_already_submitted' });
+    }
+    const score = Number(input.new_score ?? input.score);
+    if (!Number.isSafeInteger(score) || score < 0 || score > 100000000) {
+      return res.status(400).json({ success: 0, error: 'invalid_score' });
+    }
     race.status = 'finished';
     race.results.push({ playerId: req.player.id, displayName: req.player.displayName || 'Player', score, submittedAt: new Date().toISOString() });
     store.leaderboard.push({ playerId: req.player.id, displayName: req.player.displayName || 'Player', score, raceId: race.id, submittedAt: new Date().toISOString() });
