@@ -66,6 +66,8 @@ function persist() {
 function pruneSessions() {
   const now = Date.now();
   for (const [id, s] of Object.entries(store.sessions)) if (s.expiresAt < now) delete store.sessions[id];
+  for (const [hash, s] of Object.entries(store.gameTokens || {})) if (s.expiresAt < now) delete store.gameTokens[hash];
+  for (const [hash, t] of Object.entries(store.gameTickets || {})) if (t.expiresAt < now) delete store.gameTickets[hash];
 }
 function sign(value) {
   return crypto.createHmac('sha256', SECRET).update(value).digest('hex');
