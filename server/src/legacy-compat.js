@@ -32,18 +32,41 @@ function recordRaceFinish(race, result) {
   return recorded;
 }
 
+function fillLegacyRaceWithBots(race, now = Date.now()) {
+  if (!race || race.mode === 'time_attack' || race.status !== 'open' ||
+      race.matchmaking?.status !== 'waiting') return false;
+  const created = Date.parse(race.createdAt);
+  if (!Number.isFinite(created) || now < created || now - created < 60_000) return false;
+  race.bots ||= [];
+  const names = ['Bot Rookie', 'Bot Runner', 'Bot Expert'];
+  while (race.players.length < 4) {
+    const index = race.bots.length;
+    const id = `bot:${race.id}:${index + 1}`;
+    if (!race.players.includes(id)) {
+      race.players.push(id);
+      race.bots.push({ id, displayName: names[index % names.length], isBot: true });
+    }
+  }
+  race.matchmaking.status = 'ready';
+  race.matchmaking.playerCount = race.players.length;
+  race.matchmaking.botCount = race.bots.length;
+  race.matchmaking.filledByBotsAt = new Date(now).toISOString();
+  return true;
+}
+
 function joinLegacyMultiplayerMatch({ races, playerId, input, now = Date.now(), createId }) {
   const theme = typeof input.theme_name === 'string' ? input.theme_name.slice(0, 48) : 'Multiplayer Race';
   const length = Number.isSafeInteger(Number(input.length)) && Number(input.length) >= 0 ? Number(input.length) : 0;
   const windowMs = 60_000;
   const maxPlayers = 4;
 
-  // Expire stale waiting rooms before considering retries or new players.
+  // Fill a queue with clearly marked NPC opponents once its wait window ends.
   for (const race of races) {
-    if (race.mode === 'time_attack' || race.status !== 'open' ||
-        race.matchmaking?.status !== 'waiting') continue;
+    if (race.matchmaking?.status !== 'waiting') continue;
     const created = Date.parse(race.createdAt);
-    if (!Number.isFinite(created) || now < created || now - created > windowMs) {
+    if (Number.isFinite(created) && now >= created && now - created >= windowMs) {
+      fillLegacyRaceWithBots(race, now);
+    } else if (!Number.isFinite(created) || now < created) {
       race.matchmaking.status = 'expired';
       race.matchmaking.expiredAt = new Date(now).toISOString();
     }
@@ -255,6 +278,19 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
         raceId: race.id,
         submittedAt: new Date().toISOString()
       });
+      // NPC results complete the room but never enter the real-player leaderboard.
+      for (const bot of race.bots || []) {
+        if (race.results.some(item => item.playerId === bot.id)) continue;
+        const botScore = Math.max(0, Math.min(100000000, Math.round(score * (0.72 + ((race.bots.indexOf(bot) + 1) * 0.11)))));
+        race.results.push({
+          playerId: bot.id,
+          displayName: bot.displayName,
+          score: botScore,
+          submittedAt: new Date().toISOString(),
+          isBot: true
+        });
+      }
+      if (race.results.length >= race.players.length) race.status = 'finished';
       req.player.stats ||= { runs: 0, bestScore: 0 };
       req.player.stats.runs += 1;
       req.player.stats.bestScore = Math.max(req.player.stats.bestScore || 0, score);
@@ -364,4 +400,4 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
   app.use(router);
 }
 
-module.exports = { installLegacyCompat, validateRaceSubmission, recordRaceFinish, joinLegacyMultiplayerMatch, startTimeAttackRound, recordTimeAttackRoundFinish };
+module.exports = { installLegacyCompat, validateRaceSubmission, recordRaceFinish, joinLegacyMultiplayerMatch, fillLegacyRaceWithBots, startTimeAttackRound, recordTimeAttackRoundFinish };
