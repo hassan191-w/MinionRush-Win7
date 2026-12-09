@@ -66,9 +66,38 @@ namespace MinionRush.Community
             }
         }
 
+        public static async Task<string> GetPublicConfigJsonAsync(Uri apiOrigin)
+        {
+            if (apiOrigin == null) throw new ArgumentNullException("apiOrigin");
+            using (HttpClient client = new HttpClient())
+            {
+                HttpResponseMessage response = await client.GetAsync(
+                    new Uri(apiOrigin, "/api/game/config"));
+                string body = await response.Content.ReadAsStringAsync();
+                EnsureSuccess(response, body);
+                return body;
+            }
+        }
+
+        public async Task<string> GetEventsJsonAsync()
+        {
+            return await GetJsonAsync("/api/events");
+        }
+
         public async Task<string> GetProfileJsonAsync()
         {
             return await GetJsonAsync("/api/me");
+        }
+
+        public async Task<string> LogoutAsync()
+        {
+            HttpResponseMessage response = await _http.PostAsync(
+                new Uri(_origin, "/api/logout"),
+                new HttpStringContent("{}", Windows.Storage.Streams.UnicodeEncoding.Utf8,
+                    "application/json"));
+            string body = await response.Content.ReadAsStringAsync();
+            EnsureSuccess(response, body);
+            return body;
         }
 
         public async Task<string> DownloadSaveJsonAsync()
