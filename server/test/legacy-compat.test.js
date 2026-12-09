@@ -115,3 +115,73 @@ test('bots are not added to time-attack races', () => {
   assert.equal(fillLegacyRaceWithBots(race, 1_800_000_070_000), false);
   assert.deepEqual(race.players, ['human-1']);
 });
+
+
+const {
+  validateRaceSubmission,
+  recordRaceFinish,
+  startTimeAttackRound,
+  recordTimeAttackRoundFinish
+} = require('../src/legacy-compat');
+
+test('race submission validation rejects invalid and duplicate results', () => {
+  assert.equal(validateRaceSubmission(null, 'p1', 5), 'race_not_found');
+  const base = { status: 'open', players: ['p1'], results: [] };
+  assert.equal(validateRaceSubmission(base, 'p2', 5), 'player_not_in_race');
+  assert.equal(validateRaceSubmission(base, 'p1', -1), 'invalid_score');
+  assert.equal(validateRaceSubmission(base, 'p1', 1.5), 'invalid_score');
+  assert.equal(validateRaceSubmission({ ...base, status: 'finished' }, 'p1', 5), 'race_not_open');
+  assert.equal(validateRaceSubmission({ ...base, results: [{ playerId: 'p1' }] }, 'p1', 5), 'result_already_submitted');
+});
+
+test('race results are recorded once and finish when all players submit', () => {
+  const race = { status: 'open', players: ['p1', 'p2'], results: [] };
+  const first = recordRaceFinish(race, {
+    playerId: 'p1', displayName: 'Player One', score: 100,
+    submittedAt: '2030-01-01T00:00:00.000Z'
+  });
+  assert.equal(first.finishOrder, 1);
+  assert.equal(race.status, 'finishing');
+  assert.equal(race.winner.playerId, 'p1');
+
+  const second = recordRaceFinish(race, {
+    playerId: 'p2', displayName: 'Player Two', score: 80,
+    submittedAt: '2030-01-01T00:00:01.000Z'
+  });
+  assert.equal(second.finishOrder, 2);
+  assert.equal(race.status, 'finished');
+  assert.equal(race.results.length, 2);
+});
+
+test('time attack advances through five rounds and rejects an expired round', () => {
+  const base = Date.parse('2030-01-01T00:00:00.000Z');
+  const race = startTimeAttackRound({
+    id: 'ta-1', mode: 'time_attack', status: 'open',
+    players: ['p1'], currentRound: 1, roundResults: []
+  }, base);
+
+  for (let round = 1; round < 5; round++) {
+    const result = recordTimeAttackRoundFinish(
+      race, { playerId: 'p1', score: 100 + round }, base + round * 1000
+    );
+    assert.equal(result.completed, false);
+    assert.equal(result.nextRound, round + 1);
+  }
+  const final = recordTimeAttackRoundFinish(
+    race, { playerId: 'p1', score: 200 }, base + 5000
+  );
+  assert.equal(final.completed, true);
+  assert.equal(final.won, true);
+  assert.equal(race.status, 'finished');
+
+  const expired = startTimeAttackRound({
+    id: 'ta-2', mode: 'time_attack', status: 'open',
+    players: ['p1'], currentRound: 1
+  }, base);
+  const failed = recordTimeAttackRoundFinish(
+    expired, { playerId: 'p1', score: 50 }, base + 90_001
+  );
+  assert.equal(failed.error, 'round_time_expired');
+  assert.equal(expired.status, 'finished');
+  assert.equal(expired.outcome, 'lost');
+});
