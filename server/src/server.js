@@ -378,15 +378,39 @@ app.post('/api/races', auth, async (req, res) => {
 });
 function publicRace(race) {
   return {
-    id: race.id, name: race.name, status: race.status, createdAt: race.createdAt,
+    id: race.id,
+    name: race.name,
+    mode: race.mode || 'multiplayer',
+    status: race.status,
+    createdAt: race.createdAt,
     playerCount: race.players.length,
+    maxPlayers: race.matchmaking?.maxPlayers || race.players.length,
+    matchmaking: race.matchmaking ? {
+      status: race.matchmaking.status,
+      playerCount: race.matchmaking.playerCount,
+      maxPlayers: race.matchmaking.maxPlayers,
+      expiresAt: race.matchmaking.expiresAt || null,
+      botCount: race.matchmaking.botCount || 0,
+      filledByBotsAt: race.matchmaking.filledByBotsAt || null
+    } : null,
     players: race.players.map(id => {
       const bot = (race.bots || []).find(item => item.id === id);
       if (bot) return { id, displayName: bot.displayName, avatar: null, isBot: true };
       const player = store.players[id];
       return player ? { id, displayName: player.displayName, avatar: player.avatar || null, isBot: false } : { id, displayName: 'Player', avatar: null, isBot: false };
     }),
-    results: race.results.map(result => ({ playerId: result.playerId, displayName: result.displayName, score: result.score, submittedAt: result.submittedAt }))
+    results: (race.results || []).map(result => ({
+      playerId: result.playerId,
+      displayName: result.displayName,
+      score: result.score,
+      finishOrder: result.finishOrder || null,
+      submittedAt: result.submittedAt,
+      isBot: Boolean(result.isBot)
+    })),
+    bots: (race.bots || []).map(bot => ({
+      id: bot.id, displayName: bot.displayName, isBot: true
+    })),
+    winner: race.winner || null
   };
 }
 app.get('/api/races', auth, (req, res) => {
