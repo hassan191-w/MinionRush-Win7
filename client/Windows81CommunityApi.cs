@@ -12,6 +12,10 @@ namespace MinionRush.Community
 {
     public sealed class CommunityApi : IDisposable
     {
+        // Must match the protocol name registered in the APPX manifest and
+        // GAME_CALLBACK_URI on the server.
+        public static readonly Uri DefaultCallbackUri = new Uri("minionrush://auth");
+
         private readonly Uri _origin;
         private readonly HttpClient _http;
         private string _accessToken;
@@ -23,6 +27,13 @@ namespace MinionRush.Community
             _http = new HttpClient();
             _http.DefaultRequestHeaders.Authorization =
                 new HttpCredentialsHeaderValue("Bearer", accessToken);
+        }
+
+        // Convenience overload for the callback registered by this package.
+        public static Task<CommunityApi> SignInWithDiscordAsync(Uri apiOrigin)
+        {
+            if (apiOrigin == null) throw new ArgumentNullException("apiOrigin");
+            return SignInWithDiscordAsync(apiOrigin, DefaultCallbackUri);
         }
 
         // Resolve the service directory before starting authentication. The
