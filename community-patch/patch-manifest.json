@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "name": "Minion Rush Community Integration Materials",
+  "version": "0.1.0-scaffold",
+  "target": {
+    "platform": "Windows",
+    "minimum_version": "8.1",
+    "original_package_architecture": "x86"
+  },
+  "status": "integration_scaffold_not_installable",
+  "installable_into_original_appx": false,
+  "requires_authorized_editable_client_source": true,
+  "components": [
+    {
+      "id": "windows81-community-api-helper",
+      "path": "client/Windows81CommunityApi.cs",
+      "kind": "source",
+      "purpose": "HTTPS community API helper; must be called by authorized client code"
+    },
+    {
+      "id": "windows-protocol-registration",
+      "path": "client/Windows81ProtocolManifest.fragment.xml",
+      "kind": "manifest_fragment",
+      "purpose": "Optional callback protocol registration for an authorized APPX project"
+    },
+    {
+      "id": "client-integration-contract",
+      "path": "docs/windows81-client-integration.md",
+      "kind": "documentation",
+      "purpose": "API endpoints, authentication, cloud-save and compatibility requirements"
+    }
+  ],
+  "safety": {
+    "modifies_original_executable": false,
+    "changes_store_entitlements_or_purchases": false,
+    "disables_tls_validation": false,
+    "redirects_legacy_publisher_domains": false,
+    "overwrites_existing_saves": false
+  },
+  "release_gate": "docs/windows81-community-release-gate.md"
+}

@@ -1,0 +1,9 @@
+<!-- Merge this fragment inside the existing <Application> element.
+     Do not replace the rest of AppxManifest.xml. -->
+<Extensions>
+  <Extension Category="windows.protocol">
+    <Protocol Name="minionrush">
+      <DisplayName>Minion Rush Community Sign-in</DisplayName>
+    </Protocol>
+  </Extension>
+</Extensions>
