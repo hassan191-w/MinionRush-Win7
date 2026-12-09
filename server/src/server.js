@@ -191,7 +191,8 @@ app.get('/api/game/config', (_req, res) => {
       multiplayer_finish: url('/public/api_v10/scripts/multiplayer/end_race.php'),
       available: true,
       matchmaking: true,
-      matchmaking_limits: { max_players: 4, queue_window_seconds: 60 },
+      matchmaking_limits: { max_players: 4, queue_window_seconds: 60, fill_empty_seats_with_bots: true },
+      bots: { enabled: true, label: 'Bot', excluded_from_real_player_leaderboard: true },
       score_verification: false
     },
     content: {
@@ -380,8 +381,10 @@ function publicRace(race) {
     id: race.id, name: race.name, status: race.status, createdAt: race.createdAt,
     playerCount: race.players.length,
     players: race.players.map(id => {
+      const bot = (race.bots || []).find(item => item.id === id);
+      if (bot) return { id, displayName: bot.displayName, avatar: null, isBot: true };
       const player = store.players[id];
-      return player ? { id, displayName: player.displayName, avatar: player.avatar || null } : { id, displayName: 'Player', avatar: null };
+      return player ? { id, displayName: player.displayName, avatar: player.avatar || null, isBot: false } : { id, displayName: 'Player', avatar: null, isBot: false };
     }),
     results: race.results.map(result => ({ playerId: result.playerId, displayName: result.displayName, score: result.score, submittedAt: result.submittedAt }))
   };
