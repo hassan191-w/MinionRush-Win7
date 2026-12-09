@@ -76,6 +76,45 @@ namespace MinionRush.Community
             return await GetJsonAsync("/api/save");
         }
 
+        // Pass through the game's captured legacy fields unchanged. The exact
+        // original protocol envelope still needs validation against a live client.
+        public async Task<string> StartMultiplayerRaceAsync(JsonObject gameRequest)
+        {
+            return await PostJsonAsync(
+                "/public/api_v10/scripts/multiplayer/start_race.php", gameRequest);
+        }
+
+        public async Task<string> FinishMultiplayerRaceAsync(JsonObject gameRequest)
+        {
+            return await PostJsonAsync(
+                "/public/api_v10/scripts/multiplayer/end_race.php", gameRequest);
+        }
+
+        public async Task<string> StartTimeAttackAsync(JsonObject gameRequest)
+        {
+            return await PostJsonAsync(
+                "/public/api_v10/scripts/time_attack/start_race.php", gameRequest);
+        }
+
+        public async Task<string> FinishTimeAttackAsync(JsonObject gameRequest)
+        {
+            return await PostJsonAsync(
+                "/public/api_v10/scripts/time_attack/end_race.php", gameRequest);
+        }
+
+        private async Task<string> PostJsonAsync(string path, JsonObject request)
+        {
+            if (request == null) throw new ArgumentNullException("request");
+            HttpResponseMessage response = await _http.PostAsync(
+                new Uri(_origin, path),
+                new HttpStringContent(request.Stringify(),
+                    Windows.Storage.Streams.UnicodeEncoding.Utf8,
+                    "application/json"));
+            string body = await response.Content.ReadAsStringAsync();
+            EnsureSuccess(response, body);
+            return body;
+        }
+
         public async Task<string> GetRaceJsonAsync(string raceId)
         {
             if (String.IsNullOrEmpty(raceId))
