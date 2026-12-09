@@ -12,6 +12,8 @@ GET /api/game/config
 
 The response provides the public HTTPS origin and service URLs. The client must not hard-code a temporary tunnel hostname. Configure `BASE_URL` to the stable public HTTPS address before deployment.
 
+The helper now exposes `CommunityApi.DiscoverServerOriginAsync`. It requests this directory over HTTPS, checks the service name and API version, requires the returned origin to remain HTTPS, and rejects a host/port mismatch before authentication. `SignInWithDiscordAsync` performs this discovery automatically. This hardens the helper's server selection; it does **not** wire the helper into the proprietary game executable.
+
 ## 2. Discord sign-in from the game
 
 1. Open the `account.discord_login` URL from the config response in the system browser.
