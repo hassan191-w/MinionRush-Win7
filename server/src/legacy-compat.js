@@ -36,7 +36,7 @@ function fillLegacyRaceWithBots(race, now = Date.now()) {
   if (!race || race.mode === 'time_attack' || race.status !== 'open' ||
       race.matchmaking?.status !== 'waiting') return false;
   const created = Date.parse(race.createdAt);
-  if (!Number.isFinite(created) || now < created || now - created < 60_000) return false;
+  if (!Number.isFinite(created) || now < created || now - created < 10_000) return false;
   race.bots ||= [];
   const names = ['Bot Rookie', 'Bot Runner', 'Bot Expert'];
   while (race.players.length < 4) {
@@ -57,7 +57,7 @@ function fillLegacyRaceWithBots(race, now = Date.now()) {
 function joinLegacyMultiplayerMatch({ races, playerId, input, now = Date.now(), createId }) {
   const theme = typeof input.theme_name === 'string' ? input.theme_name.slice(0, 48) : 'Multiplayer Race';
   const length = Number.isSafeInteger(Number(input.length)) && Number(input.length) >= 0 ? Number(input.length) : 0;
-  const windowMs = 60_000;
+  const windowMs = 10_000;
   const maxPlayers = 4;
 
   // Fill a queue with clearly marked NPC opponents once its wait window ends.
@@ -236,7 +236,7 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
       const waitingRace = result.race;
       const timer = setTimeout(async () => {
         if (fillLegacyRaceWithBots(waitingRace)) await persist();
-      }, 60_000);
+      }, 10_000);
       timer.unref?.();
     }
     await persist();
