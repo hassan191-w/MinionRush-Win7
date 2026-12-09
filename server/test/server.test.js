@@ -82,6 +82,10 @@ test('public config advertises the event feed and display-only store', async () 
   assert.equal(data.content.events.list, `${baseUrl}/api/events`);
   assert.equal(data.store.catalog_display_only, true);
   assert.equal(data.store.purchases_enabled, false);
+  assert.equal(data.competition.matchmaking_limits.queue_window_seconds, 10);
+  assert.equal(data.competition.matchmaking_limits.fill_empty_seats_with_bots, true);
+  assert.equal(data.competition.bots.enabled, true);
+  assert.equal(data.competition.bots.excluded_from_real_player_leaderboard, true);
 });
 
 test('public event feed is available and returns an empty list before events are configured', async () => {
