@@ -25,12 +25,44 @@ namespace MinionRush.Community
                 new HttpCredentialsHeaderValue("Bearer", accessToken);
         }
 
+        // Resolve the service directory before starting authentication. The
+        // returned origin must remain HTTPS and on the configured host; this
+        // prevents an unexpected config response from redirecting game data
+        // or credentials to an unrelated server.
+        public static async Task<Uri> DiscoverServerOriginAsync(Uri configuredOrigin)
+        {
+            ValidateHttpsOrigin(configuredOrigin);
+
+            string configJson = await GetPublicConfigJsonAsync(configuredOrigin);
+            JsonObject config = JsonObject.Parse(configJson);
+            if (config.GetNamedString("service", "") != "minion-rush-community" ||
+                config.GetNamedNumber("api_version", 0) != 1)
+                throw new InvalidOperationException("The community server returned an unsupported service configuration.");
+
+            JsonObject server = config.GetNamedObject("server");
+            string originText = server.GetNamedString("origin", "");
+            Uri discovered;
+            if (!Uri.TryCreate(originText, UriKind.Absolute, out discovered))
+                throw new InvalidOperationException("The community server configuration contains an invalid origin.");
+
+            ValidateHttpsOrigin(discovered);
+            if (!String.Equals(configuredOrigin.Host, discovered.Host, StringComparison.OrdinalIgnoreCase) ||
+                configuredOrigin.Port != discovered.Port)
+                throw new InvalidOperationException("The configured service origin does not match the verified community host.");
+
+            if (!server.GetNamedBoolean("secure", false))
+                throw new InvalidOperationException("The community server is not advertising a secure HTTPS origin.");
+
+            return new Uri(discovered.GetLeftPart(UriPartial.Authority) + "/");
+        }
+
         public static async Task<CommunityApi> SignInWithDiscordAsync(
             Uri apiOrigin, Uri callbackUri)
         {
             if (apiOrigin == null || callbackUri == null)
                 throw new ArgumentNullException();
 
+            apiOrigin = await DiscoverServerOriginAsync(apiOrigin);
             Uri startUri = new Uri(apiOrigin, "/api/auth/discord?client=game");
             WebAuthenticationResult auth = await WebAuthenticationBroker.AuthenticateAsync(
                 WebAuthenticationOptions.None, startUri, callbackUri);
@@ -68,7 +100,7 @@ namespace MinionRush.Community
 
         public static async Task<string> GetPublicConfigJsonAsync(Uri apiOrigin)
         {
-            if (apiOrigin == null) throw new ArgumentNullException("apiOrigin");
+            ValidateHttpsOrigin(apiOrigin);
             using (HttpClient client = new HttpClient())
             {
                 HttpResponseMessage response = await client.GetAsync(
@@ -77,6 +109,16 @@ namespace MinionRush.Community
                 EnsureSuccess(response, body);
                 return body;
             }
+        }
+
+        private static void ValidateHttpsOrigin(Uri origin)
+        {
+            if (origin == null || !origin.IsAbsoluteUri ||
+                !String.Equals(origin.Scheme, "https", StringComparison.OrdinalIgnoreCase) ||
+                String.IsNullOrEmpty(origin.Host) || !String.IsNullOrEmpty(origin.UserInfo) ||
+                (origin.AbsolutePath != "/" && origin.AbsolutePath != String.Empty) ||
+                !String.IsNullOrEmpty(origin.Query) || !String.IsNullOrEmpty(origin.Fragment))
+                throw new ArgumentException("A clean HTTPS server origin is required.", "origin");
         }
 
         public async Task<string> GetEventsJsonAsync()
