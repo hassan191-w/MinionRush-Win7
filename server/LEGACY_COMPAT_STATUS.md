@@ -56,3 +56,24 @@ The race representation includes `matchmaking.status` (`waiting` or `ready`), `m
 NPC finish scores are currently server-generated placeholders derived from the human-submitted score. They are not simulated gameplay and must not be presented as real human competitors. Bot scores are excluded from the real-player leaderboard.
 
 This polling contract is available to a modified client; the original APPX has not yet been wired to call it.
+
+
+## Protocol evidence review (2026-12-09)
+
+The read-only inspection inventory for the 4.1.4.1 Windows APPX confirms the PHP-style route strings and nearby field-name strings listed above. The Windows `snsconfig.json` confirms Facebook and Xbox Live providers; it does not define Discord or a replacement-server protocol. The packaged `InAppProxyData.xml` is Microsoft Store listing/license/product metadata, not a game API schema.
+
+### What is evidenced
+- The executable contains the listed `/public/api_v10/...` route strings.
+- Multiplayer start field-name strings include `items`, `themes_info`, `lane`, `ghosts`, `theme_name`, and `length`.
+- Multiplayer finish field-name strings include `client_race_id`, `theme`, `theme_version`, `ghost_version`, `seed`, `ghost_data`, `custom_attributes`, `avatar_url`, `race_id`, `winning_streak`, `max_winning_streak`, `old_score`, `position_score`, `streak_score`, and `new_score`.
+- Sync-related strings include `sync_key`, `powerups_sync_key`, `gadget_pods_sync_key`, `multiplayer_sync_key`, and the partial/full sync operation labels.
+- Cloud-save strings include `GetCloudSaves Thread`, `UploadSaveToDedicated Thread`, `RestoreDedicatedGameSave Thread`, and `glsl_game_dedicated_slot.dat`.
+
+### What is not yet evidenced
+The static inventory does **not** prove the HTTP method for every route, exact host-to-path mapping, request content type, URL encoding, multipart/binary framing, field nesting, authentication/signature scheme, compression, response JSON/XML/binary schema, status-code handling, or required response headers. Nearby strings alone do not establish a valid request or response example.
+
+### Current adapter behavior
+The current adapter accepts parsed JSON or URL-encoded form bodies (the server has JSON and URL-encoded parsers), and returns provisional JSON envelopes. These are compatibility placeholders, not a confirmed match for the original client. The optional `LEGACY_PROTOCOL_LOG=true` observer now records request method/path, content type, Accept header, content length, field names, query-key names, and response status/content type/length/timing. It deliberately never logs body values, cookies, authorization headers, or response bodies.
+
+### Evidence needed to finish wire compatibility
+Capture at least one real request and response pair for each required flow (initial sync, multiplayer start, multiplayer finish, time-attack start/finish, and score post) from a running copy of the game. Preserve raw headers and body bytes in a private test capture, redact credentials and player data before sharing, and compare the exact response body and headers. Until that capture exists, do not change the adapter to a guessed schema or claim the original APPX can communicate with it.
