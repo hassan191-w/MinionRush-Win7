@@ -12,15 +12,34 @@ GET /api/game/config
 
 The response provides the public HTTPS origin and service URLs. The client must not hard-code a temporary tunnel hostname. Configure `BASE_URL` to the stable public HTTPS address before deployment.
 
-The helper now exposes `CommunityApi.DiscoverServerOriginAsync`. It requests this directory over HTTPS, checks the service name and API version, requires the returned origin to remain HTTPS, and rejects a host/port mismatch before authentication. `SignInWithDiscordAsync` performs this discovery automatically. This hardens the helper's server selection; it does **not** wire the helper into the proprietary game executable.
+The helper exposes `CommunityApi.DiscoverServerOriginAsync`. It requests this directory over HTTPS, checks the service name and API version, requires the returned origin to remain HTTPS, and rejects a host/port mismatch before authentication. `SignInWithDiscordAsync` performs this discovery automatically.
 
 ## 2. Discord sign-in from the game
 
-1. Open the `account.discord_login` URL from the config response in the system browser.
-2. The server performs Discord OAuth2 with the `identify` scope.
-3. For game sign-in, the server redirects to the registered `GAME_CALLBACK_URI`, currently defaulting to `minionrush://auth`, with a short-lived, one-use `ticket` query parameter.
-4. The Windows app must register that URI scheme in its APPX manifest and handle protocol activation. The activation handler must extract the ticket without logging or persisting it.
-5. Exchange the ticket:
+The server's default `GAME_CALLBACK_URI` is `minionrush://auth`. The helper now exposes the matching `CommunityApi.DefaultCallbackUri` and a one-argument sign-in overload:
+
+```csharp
+CommunityApi api = await CommunityApi.SignInWithDiscordAsync(
+    new Uri("https://minion-rush-community-api.onrender.com/"));
+```
+
+The configured origin above is an example of the current Render service address; use the stable HTTPS origin actually configured by the server operator.
+
+The APPX manifest must register the `minionrush` scheme inside the package's existing `<Application>` element. The minimal extension fragment is stored at `client/Windows81ProtocolManifest.fragment.xml`:
+
+```xml
+<Extensions>
+  <Extension Category="windows.protocol">
+    <Protocol Name="minionrush">
+      <DisplayName>Minion Rush Community Sign-in</DisplayName>
+    </Protocol>
+  </Extension>
+</Extensions>
+```
+
+Do not replace the package's existing manifest. Merge this extension into the existing application element while preserving its identity, capabilities, executable, entry point, and publisher declarations. The callback URI scheme must match `GAME_CALLBACK_URI` exactly.
+
+The helper uses `WebAuthenticationBroker`: the broker receives the registered callback URI and returns the response through `WebAuthenticationResult.ResponseData`. The helper extracts the one-time ticket and exchanges it at:
 
 ```http
 POST /api/game/session/exchange
@@ -29,9 +48,7 @@ Content-Type: application/json
 {"ticket":"<one-time-ticket>"}
 ```
 
-6. Keep the returned `access_token` in memory and send it as `Authorization: Bearer <access_token>`. Do not place it in URLs, logs, save files, or analytics.
-
-The ticket expires after two minutes and can be exchanged once. The game token currently expires after 14 days. The server stores only a hash of each game token.
+Keep the returned `access_token` in memory and send it as `Authorization: Bearer <access_token>`. Do not place it in URLs, logs, save files, or analytics. The ticket expires after two minutes and can be exchanged once. The game token currently expires after 14 days; the server stores only a hash of each game token.
 
 ## 3. Cloud save
 
@@ -64,9 +81,9 @@ This resets only that player's game data while preserving their Discord account.
 - Legacy-shaped race endpoints are exposed under `/public/api_v10/`, but their response envelopes are provisional until verified against real client requests and responses.
 
 Important limitations:
-- Multiplayer matchmaking is not implemented; the current legacy start endpoint creates a single-player race record.
+- The current legacy multiplayer start route has not been verified as a complete multiplayer matchmaking implementation. Do not describe it as live multiplayer until real client request/response compatibility is demonstrated.
 - Submitted scores are range-checked but not independently verified against gameplay.
-- The time-attack API tracks five 90-second rounds server-side, but has not been validated against the original game protocol.
+- The time-attack API has not been validated against the original game protocol.
 - Inventory, gadget pods, powerups, gifts, event reward claims, and awards are explicitly unsupported (HTTP 501). The server must not report those operations as successful.
 - Event definitions are not automatically synchronized from the original publisher.
 
@@ -102,14 +119,14 @@ Set `EVENTS_ADMIN_TOKEN` in the server environment to a private random value of 
 
 The public config advertises a display-only store and `purchases_enabled: false`. Do not call original billing, IAP, or purchase endpoints. The legacy compatibility router intentionally does not implement purchase routes.
 
-## 7. Required Windows 8.1 client work
+## 7. What remains before a working APPX exists
 
-The original game client still needs code changes to:
-- register and handle the `minionrush://auth` protocol activation;
-- perform the browser sign-in and one-time ticket exchange;
-- attach the bearer token to API calls;
-- serialize and restore the exact native save format;
-- render server event data and leaderboard results;
-- disable purchase actions while retaining the catalog display.
+The helper and manifest fragment are integration materials, not a patched game. The current repository does not contain the original game's editable client source or a patched APPX. Therefore the following still require the original app project/source and a Windows 8.1 packaging toolchain:
 
-The current repository does not contain the original game's editable client source or a patched APPX. The API contract alone cannot modify the compiled game executable or prove that these flows work in-game.
+- merge the protocol extension into the real `AppxManifest.xml`;
+- add a call to `CommunityApi.SignInWithDiscordAsync` from a real game account/login UI;
+- route authenticated save, event, leaderboard, and race UI actions through the helper;
+- preserve and validate the exact native save and legacy request/response formats;
+- build, sign with an appropriate development certificate, install, and test the resulting package on Windows 8.1.
+
+The proprietary native executable cannot be made to call this helper merely by adding the C# file to the repository. No binary patch, purchase bypass, store entitlement bypass, or certificate-validation bypass is part of this integration.
