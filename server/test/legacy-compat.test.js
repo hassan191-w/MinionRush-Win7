@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { joinLegacyMultiplayerMatch } = require('../src/legacy-compat');
+const { joinLegacyMultiplayerMatch, fillLegacyRaceWithBots } = require('../src/legacy-compat');
 
 function setup() {
   const races = [];
@@ -87,4 +87,30 @@ test('an expired player retry opens a fresh matchmaking room', () => {
   assert.equal(retry.race.matchmaking.status, 'waiting');
   assert.equal(retry.race.players.length, 1);
   assert.equal(races.length, 2);
+});
+
+test('a waiting race fills remaining seats with labeled bots after 60 seconds', () => {
+  const { races, join } = setup();
+  const first = join('human-1', {}, 1_800_000_000_000);
+  const race = first.race;
+  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_059_999), false);
+  assert.equal(race.players.length, 1);
+  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_060_000), true);
+  assert.equal(race.players.length, 4);
+  assert.equal(race.bots.length, 3);
+  assert.equal(race.matchmaking.status, 'ready');
+  assert.equal(race.matchmaking.botCount, 3);
+  assert.ok(race.bots.every(bot => bot.displayName.startsWith('Bot ') && bot.isBot));
+  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_070_000), false);
+});
+
+test('bots are not added to time-attack races', () => {
+  const race = {
+    mode: 'time_attack', status: 'open',
+    createdAt: new Date(1_800_000_000_000).toISOString(),
+    players: ['human-1'],
+    matchmaking: { status: 'waiting' }
+  };
+  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_070_000), false);
+  assert.deepEqual(race.players, ['human-1']);
 });
