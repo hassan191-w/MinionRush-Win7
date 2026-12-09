@@ -6,6 +6,10 @@ on:
     paths:
       - "companion/**"
       - ".github/workflows/build-community-companion.yml"
+  pull_request:
+    paths:
+      - "companion/**"
+      - ".github/workflows/build-community-companion.yml"
 
 jobs:
   build:
