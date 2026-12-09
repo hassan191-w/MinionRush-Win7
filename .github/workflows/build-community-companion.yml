@@ -1,0 +1,30 @@
+name: Build Windows 8.1 Community Companion
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "companion/**"
+      - ".github/workflows/build-community-companion.yml"
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build companion
+        shell: pwsh
+        run: |
+          msbuild companion/MinionRushCommunityCompanion.csproj /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinionRush-Community-Companion-prototype
+          path: companion/bin/Release/MinionRushCommunityCompanion.exe
+          if-no-files-found: error
