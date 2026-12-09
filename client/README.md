@@ -6,7 +6,7 @@
 - One-time game-ticket exchange for a short-lived bearer token.
 - Authenticated profile and cloud-save reads.
 - Authenticated cloud-save upload.
-- Race list and race-detail polling, including the server's bot labels and finish results.
+- Multiplayer and Time Attack start/finish requests using the game's captured JSON fields.\n- Race list and race-detail polling, including the server's bot labels and finish results.
 
 ## Add the helper to the APPX project
 
@@ -25,7 +25,7 @@
 4. The server must use HTTPS in production. Configure `BASE_URL`, `DISCORD_REDIRECT_URI`, and `GAME_CALLBACK_URI=minionrush://auth`. Register the exact Discord redirect URL in the Discord developer portal.
 5. Call `CommunityApi.SignInWithDiscordAsync(new Uri("https://YOUR-SERVER"), new Uri("minionrush://auth"))` from the existing Facebook-login entry point, then retain the returned `CommunityApi` object for the signed-in session.
 6. Use `GetProfileJsonAsync`, `DownloadSaveJsonAsync`, and `UploadSaveJsonAsync` from the game's existing account/save layer.
-7. Poll `ListRacesJsonAsync` and `GetRaceJsonAsync` from the multiplayer screen. Read `players[].isBot`, `matchmaking.status`, `results[]`, and `winner` to render the server state.
+7. Call `StartMultiplayerRaceAsync` and `FinishMultiplayerRaceAsync` from the multiplayer flow, passing the original game's request fields as a `JsonObject`. Use the returned race ID for polling.\n8. Poll `ListRacesJsonAsync` and `GetRaceJsonAsync` from the multiplayer screen. Read `players[].isBot`, `matchmaking.status`, `results[]`, and `winner` to render the server state. Time Attack uses the corresponding `StartTimeAttackAsync` and `FinishTimeAttackAsync` methods.
 
 ## Important limitations
 
