@@ -1,0 +1,147 @@
+// Windows 8.1 Store/APPX helper.
+// This is a reusable bridge module; the game's existing login and race UI
+// still needs to call these methods from its own code.
+using System;
+using System.Threading.Tasks;
+using Windows.Data.Json;
+using Windows.Security.Authentication.Web;
+using Windows.Web.Http;
+using Windows.Web.Http.Headers;
+
+namespace MinionRush.Community
+{
+    public sealed class CommunityApi : IDisposable
+    {
+        private readonly Uri _origin;
+        private readonly HttpClient _http;
+        private string _accessToken;
+
+        private CommunityApi(Uri origin, string accessToken)
+        {
+            _origin = origin;
+            _accessToken = accessToken;
+            _http = new HttpClient();
+            _http.DefaultRequestHeaders.Authorization =
+                new HttpCredentialsHeaderValue("Bearer", accessToken);
+        }
+
+        public static async Task<CommunityApi> SignInWithDiscordAsync(
+            Uri apiOrigin, Uri callbackUri)
+        {
+            if (apiOrigin == null || callbackUri == null)
+                throw new ArgumentNullException();
+
+            Uri startUri = new Uri(apiOrigin, "/api/auth/discord?client=game");
+            WebAuthenticationResult auth = await WebAuthenticationBroker.AuthenticateAsync(
+                WebAuthenticationOptions.None, startUri, callbackUri);
+
+            if (auth.ResponseStatus != WebAuthenticationStatus.Success)
+                throw new InvalidOperationException(
+                    "Discord sign-in was cancelled or could not complete: " +
+                    auth.ResponseStatus.ToString());
+
+            Uri responseUri = new Uri(auth.ResponseData);
+            string ticket = GetQueryValue(responseUri, "ticket");
+            if (String.IsNullOrEmpty(ticket))
+                throw new InvalidOperationException("The sign-in callback did not contain a game ticket.");
+
+            using (HttpClient exchangeClient = new HttpClient())
+            {
+                JsonObject request = new JsonObject();
+                request.Add("ticket", JsonValue.CreateStringValue(ticket));
+                HttpResponseMessage response = await exchangeClient.PostAsync(
+                    new Uri(apiOrigin, "/api/game/session/exchange"),
+                    new HttpStringContent(request.Stringify(),
+                        Windows.Storage.Streams.UnicodeEncoding.Utf8,
+                        "application/json"));
+
+                string body = await response.Content.ReadAsStringAsync();
+                EnsureSuccess(response, body);
+                JsonObject result = JsonObject.Parse(body);
+                string token = result.GetNamedString("access_token", "");
+                if (String.IsNullOrEmpty(token))
+                    throw new InvalidOperationException("The server did not return a game access token.");
+
+                return new CommunityApi(apiOrigin, token);
+            }
+        }
+
+        public async Task<string> GetProfileJsonAsync()
+        {
+            return await GetJsonAsync("/api/me");
+        }
+
+        public async Task<string> DownloadSaveJsonAsync()
+        {
+            return await GetJsonAsync("/api/save");
+        }
+
+        public async Task<string> GetRaceJsonAsync(string raceId)
+        {
+            if (String.IsNullOrEmpty(raceId))
+                throw new ArgumentException("raceId is required.");
+            return await GetJsonAsync("/api/races/" + Uri.EscapeDataString(raceId));
+        }
+
+        public async Task<string> ListRacesJsonAsync()
+        {
+            return await GetJsonAsync("/api/races?status=open");
+        }
+
+        public async Task<string> UploadSaveJsonAsync(string saveJson)
+        {
+            if (String.IsNullOrEmpty(saveJson))
+                throw new ArgumentException("saveJson is required.");
+
+            JsonObject save = JsonObject.Parse(saveJson);
+            JsonObject request = new JsonObject();
+            request.Add("save", save);
+
+            HttpResponseMessage response = await _http.PutAsync(
+                new Uri(_origin, "/api/save"),
+                new HttpStringContent(request.Stringify(),
+                    Windows.Storage.Streams.UnicodeEncoding.Utf8,
+                    "application/json"));
+            string body = await response.Content.ReadAsStringAsync();
+            EnsureSuccess(response, body);
+            return body;
+        }
+
+        private async Task<string> GetJsonAsync(string path)
+        {
+            HttpResponseMessage response = await _http.GetAsync(new Uri(_origin, path));
+            string body = await response.Content.ReadAsStringAsync();
+            EnsureSuccess(response, body);
+            return body;
+        }
+
+        private static void EnsureSuccess(HttpResponseMessage response, string body)
+        {
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException(
+                    "Community server returned HTTP " +
+                    ((int)response.StatusCode).ToString() + ": " + body);
+        }
+
+        private static string GetQueryValue(Uri uri, string name)
+        {
+            string query = uri.Query;
+            if (query.StartsWith("?")) query = query.Substring(1);
+            string[] pairs = query.Split('&');
+            foreach (string pair in pairs)
+            {
+                string[] parts = pair.Split(new char[] { '=' }, 2);
+                if (parts.Length == 2 &&
+                    Uri.UnescapeDataString(parts[0]) == name)
+                    return Uri.UnescapeDataString(parts[1].Replace("+", " "));
+            }
+            return null;
+        }
+
+        public void Dispose()
+        {
+            if (_http != null) _http.Dispose();
+            _accessToken = null;
+        }
+    }
+}
