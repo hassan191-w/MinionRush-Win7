@@ -100,9 +100,18 @@ namespace MinionRush.Community
             return body;
         }
 
+        // Returns the full save-state envelope: hasSave, save, updatedAt, integrity.
         public async Task<string> DownloadSaveJsonAsync()
         {
             return await GetJsonAsync("/api/save");
+        }
+
+        // This deliberately requires an explicit call from a confirmed in-game reset action.
+        public async Task<string> ResetGameDataAsync()
+        {
+            JsonObject request = new JsonObject();
+            request.Add("confirm", JsonValue.CreateStringValue("RESET_MY_GAME"));
+            return await PostJsonAsync("/api/game/reset", request);
         }
 
         // Pass through the game's captured legacy fields unchanged. The exact
