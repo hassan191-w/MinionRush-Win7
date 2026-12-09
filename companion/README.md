@@ -1,6 +1,6 @@
 # Minion Rush Community Companion (prototype)
 
-A separate Windows Forms diagnostic companion for Windows 8.1 / .NET Framework 4.5.
+A separate Windows Forms diagnostic companion for Windows 8.1 / .NET Framework 4.8.
 
 ## Current features
 
@@ -11,7 +11,7 @@ A separate Windows Forms diagnostic companion for Windows 8.1 / .NET Framework 4
 
 ## Build
 
-Open `MinionRushCommunityCompanion.csproj` in Visual Studio with the .NET Framework 4.5 targeting pack, then build the Release configuration.
+Open `MinionRushCommunityCompanion.csproj` in Visual Studio with the .NET Framework 4.8 Developer Pack, then build the Release configuration.
 
 The project is source code only until a Windows build runner produces and verifies an executable. No prebuilt EXE is claimed here.
 
