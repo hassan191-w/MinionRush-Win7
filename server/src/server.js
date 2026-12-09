@@ -191,7 +191,7 @@ app.get('/api/game/config', (_req, res) => {
       multiplayer_finish: url('/public/api_v10/scripts/multiplayer/end_race.php'),
       available: true,
       matchmaking: true,
-      matchmaking_limits: { max_players: 4, queue_window_seconds: 60, fill_empty_seats_with_bots: true },
+      matchmaking_limits: { max_players: 4, queue_window_seconds: 10, fill_empty_seats_with_bots: true },
       bots: { enabled: true, label: 'Bot', excluded_from_real_player_leaderboard: true },
       score_verification: false
     },
