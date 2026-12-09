@@ -290,6 +290,16 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
           isBot: true
         });
       }
+      race.results.sort((a, b) => b.score - a.score);
+      race.results.forEach((item, index) => { item.finishOrder = index + 1; });
+      const winner = race.results[0];
+      if (winner) race.winner = {
+        playerId: winner.playerId,
+        displayName: winner.displayName,
+        finishOrder: 1,
+        finishedAt: winner.submittedAt,
+        isBot: Boolean(winner.isBot)
+      };
       if (race.results.length >= race.players.length) race.status = 'finished';
       req.player.stats ||= { runs: 0, bestScore: 0 };
       req.player.stats.runs += 1;
