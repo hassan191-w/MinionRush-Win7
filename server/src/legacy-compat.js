@@ -232,6 +232,13 @@ function installLegacyCompat({ app, auth, store, persist, crypto, inspectSave, r
       input,
       createId: () => crypto.randomUUID()
     });
+    if (result.race.matchmaking?.status === 'waiting') {
+      const waitingRace = result.race;
+      const timer = setTimeout(async () => {
+        if (fillLegacyRaceWithBots(waitingRace)) await persist();
+      }, 60_000);
+      timer.unref?.();
+    }
     await persist();
     return legacyOk(res, {
       race_id: result.race.id,
