@@ -78,30 +78,31 @@ test('legacy matchmaking never exceeds four players', () => {
   assert.equal(races.length, 2);
 });
 
-test('an expired player retry opens a fresh matchmaking room', () => {
+test('a player retry after the queue window reuses the bot-filled race', () => {
   const { races, join } = setup();
   const first = join('p1', {}, 1_800_000_000_000);
   const retry = join('p1', {}, 1_800_000_061_000);
-  assert.notEqual(retry.race.id, first.race.id);
-  assert.equal(first.race.matchmaking.status, 'expired');
-  assert.equal(retry.race.matchmaking.status, 'waiting');
-  assert.equal(retry.race.players.length, 1);
-  assert.equal(races.length, 2);
+  assert.equal(retry.race.id, first.race.id);
+  assert.equal(retry.reused, true);
+  assert.equal(first.race.matchmaking.status, 'ready');
+  assert.equal(first.race.bots.length, 3);
+  assert.equal(first.race.players.length, 4);
+  assert.equal(races.length, 1);
 });
 
-test('a waiting race fills remaining seats with labeled bots after 60 seconds', () => {
+test('a waiting race fills remaining seats with labeled bots after 10 seconds', () => {
   const { races, join } = setup();
   const first = join('human-1', {}, 1_800_000_000_000);
   const race = first.race;
-  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_059_999), false);
+  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_009_999), false);
   assert.equal(race.players.length, 1);
-  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_060_000), true);
+  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_010_000), true);
   assert.equal(race.players.length, 4);
   assert.equal(race.bots.length, 3);
   assert.equal(race.matchmaking.status, 'ready');
   assert.equal(race.matchmaking.botCount, 3);
   assert.ok(race.bots.every(bot => bot.displayName.startsWith('Bot ') && bot.isBot));
-  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_070_000), false);
+  assert.equal(fillLegacyRaceWithBots(race, 1_800_000_020_000), false);
 });
 
 test('bots are not added to time-attack races', () => {
